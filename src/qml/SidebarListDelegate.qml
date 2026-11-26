@@ -12,6 +12,8 @@ QQC2.ItemDelegate {
     required property string modelColor
     required property string label
     required property int index
+    required property bool hasOverdue
+    required property int overdueCount
 
     readonly property ListView parentView: delegateItem.ListView.view
     readonly property var listModel: parentView ? parentView.model : null
@@ -129,6 +131,34 @@ QQC2.ItemDelegate {
                 if (!activeFocus && delegateItem.isEditing) {
                     delegateItem.saveEdit(text);
                 }
+            }
+        }
+
+        // overdue indicator
+        Rectangle {
+            id: overdueIndicator
+            visible: !delegateItem.isEditing && delegateItem.hasOverdue
+            implicitWidth: Math.max(18, overdueCountLabel.implicitWidth + Kirigami.Units.smallSpacing * 2)
+            implicitHeight: 18
+            radius: height / 2
+            color: Kirigami.Theme.negativeBackgroundColor
+            border.width: 1
+            border.color: Kirigami.Theme.negativeTextColor
+
+            QQC2.Label {
+                id: overdueCountLabel
+                anchors.centerIn: parent
+                text: delegateItem.overdueCount > 99 ? "99+" : String(delegateItem.overdueCount)
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                font.bold: true
+                color: Kirigami.Theme.negativeTextColor
+            }
+
+            QQC2.ToolTip.text: qsTr("%n overdue task(s)", "", delegateItem.overdueCount)
+            QQC2.ToolTip.visible: overdueHoverHandler.hovered
+
+            HoverHandler {
+                id: overdueHoverHandler
             }
         }
 

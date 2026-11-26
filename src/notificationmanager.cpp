@@ -282,6 +282,7 @@ void NotificationManager::markTaskCompleted(const QString &taskId)
     }
     QSqlDatabase::removeDatabase(connName);
 
+    Q_EMIT DatabaseManager::instance().tasksChanged();
     Q_EMIT taskStateChanged();
 }
 

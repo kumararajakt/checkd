@@ -13,6 +13,9 @@ public:
     bool initialize(const QString &customPath = QString());
     QString databasePath() const;
 
+Q_SIGNALS:
+    void tasksChanged();
+
 private:
     explicit DatabaseManager(QObject *parent = nullptr);
     ~DatabaseManager() override = default;

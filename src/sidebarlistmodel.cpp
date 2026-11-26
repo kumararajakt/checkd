@@ -1,11 +1,19 @@
 #include "sidebarlistmodel.h"
+#include "databasemanager.h"
 #include "syncmanager.h"
 
+#include <QDate>
 #include <QDateTime>
 #include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlField>
 #include <QSqlQuery>
+#include <QTime>
+#include <QTimer>
 #include <QUuid>
 
 #include "asyncsql/databaseexception.h"
@@ -19,10 +27,18 @@ SidebarListModel::SidebarListModel(QObject *parent)
     setSelectQuery(QStringLiteral("SELECT * FROM lists ORDER BY position ASC"));
 
     connect(this, &AsyncSqlBaseModel::selected, this, &SidebarListModel::countChanged);
+    connect(this, &AsyncSqlBaseModel::selected, this, &SidebarListModel::refreshOverdueCounts);
     connect(this, &QAbstractItemModel::modelReset, this, &SidebarListModel::countChanged);
+    connect(this, &QAbstractItemModel::modelReset, this, &SidebarListModel::refreshOverdueCounts);
     connect(this, &QAbstractItemModel::rowsInserted, this, &SidebarListModel::countChanged);
     connect(this, &QAbstractItemModel::rowsRemoved, this, &SidebarListModel::countChanged);
+    connect(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, this, &SidebarListModel::refreshOverdueCounts);
     connect(&SyncManager::instance(), &SyncManager::dataReloadRequested, this, &SidebarListModel::reload);
+
+    auto *overdueTimer = new QTimer(this);
+    overdueTimer->setInterval(60 * 1000);
+    connect(overdueTimer, &QTimer::timeout, this, &SidebarListModel::refreshOverdueCounts);
+    overdueTimer->start();
 
     select();
 }
@@ -42,7 +58,9 @@ QHash<int, QByteArray> SidebarListModel::roleNames() const
         { ColorRole, "color" },
         { ModelColorRole, "modelColor" },
         { PositionRole, "position" },
-        { UpdatedAtRole, "updated_at" }
+        { UpdatedAtRole, "updated_at" },
+        { OverdueCountRole, "overdueCount" },
+        { HasOverdueRole, "hasOverdue" }
     };
     return roles;
 }
@@ -78,6 +96,10 @@ QVariant SidebarListModel::data(const QModelIndex &index, int role) const
         return rec.value(QStringLiteral("position"));
     case UpdatedAtRole:
         return rec.value(QStringLiteral("updated_at"));
+    case OverdueCountRole:
+        return m_overdueCounts.value(rec.value(QStringLiteral("id")).toString(), 0);
+    case HasOverdueRole:
+        return m_overdueCounts.value(rec.value(QStringLiteral("id")).toString(), 0) > 0;
     default:
         return AsyncSqlListModel::data(index, role);
     }
@@ -108,7 +130,9 @@ QVariantMap SidebarListModel::get(int row) const
 
     const QSqlRecord &rec = records_.at(row);
     QVariantMap map;
-    map.insert(QStringLiteral("id"), rec.value(QStringLiteral("id")));
+    const QString id = rec.value(QStringLiteral("id")).toString();
+    const int overdueCount = m_overdueCounts.value(id, 0);
+    map.insert(QStringLiteral("id"), id);
     map.insert(QStringLiteral("name"), rec.value(QStringLiteral("name")));
     map.insert(QStringLiteral("label"), rec.value(QStringLiteral("name")));
     map.insert(QStringLiteral("color"), rec.value(QStringLiteral("color")));
@@ -116,6 +140,8 @@ QVariantMap SidebarListModel::get(int row) const
     map.insert(QStringLiteral("position"), rec.value(QStringLiteral("position")));
     map.insert(QStringLiteral("updated_at"), rec.value(QStringLiteral("updated_at")));
     map.insert(QStringLiteral("updatedAt"), rec.value(QStringLiteral("updated_at")));
+    map.insert(QStringLiteral("overdueCount"), overdueCount);
+    map.insert(QStringLiteral("hasOverdue"), overdueCount > 0);
     return map;
 }
 
@@ -441,9 +467,133 @@ void SidebarListModel::move(int from, int to)
     Q_EMIT execute(request);
 }
 
+namespace {
+bool isDateTimeOverdue(const QDate &date, const QString &timeStr, const QDateTime &now)
+{
+    if (!date.isValid()) {
+        return false;
+    }
+    if (timeStr.trimmed().isEmpty()) {
+        return date < now.date();
+    }
+    QTime time = QTime::fromString(timeStr.trimmed(), QStringLiteral("hh:mm"));
+    if (!time.isValid()) {
+        time = QTime::fromString(timeStr.trimmed(), QStringLiteral("h:mm"));
+    }
+    if (!time.isValid()) {
+        return date < now.date();
+    }
+    return QDateTime(date, time) < now;
+}
+
+bool isTaskOverdue(const QString &dueDateStr,
+                   const QString &dueTimeStr,
+                   const QString &repeatJson,
+                   const QString &nextOccurrence,
+                   const QDateTime &now)
+{
+    if (!repeatJson.trimmed().isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
+        if (doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            const QString type = obj.value(QStringLiteral("type")).toString();
+            if (!type.isEmpty()) {
+                QString dateStr = nextOccurrence.trimmed();
+                if (dateStr.isEmpty()) {
+                    dateStr = obj.value(QStringLiteral("startDate")).toString().trimmed();
+                }
+                if (dateStr.isEmpty()) {
+                    dateStr = dueDateStr.trimmed();
+                }
+
+                QDate occDate = QDate::fromString(dateStr, QStringLiteral("yyyy-MM-dd"));
+                if (!occDate.isValid()) {
+                    return false;
+                }
+
+                if (nextOccurrence.trimmed().isEmpty() && type == QStringLiteral("week")) {
+                    const QJsonArray days = obj.value(QStringLiteral("days")).toArray();
+                    if (!days.isEmpty()) {
+                        for (int offset = 0; offset < 7; ++offset) {
+                            const QDate candidate = occDate.addDays(offset);
+                            const int jsDay = candidate.dayOfWeek() % 7;
+                            bool match = false;
+                            for (const QJsonValue &v : days) {
+                                if (v.toInt(-1) == jsDay) {
+                                    match = true;
+                                    break;
+                                }
+                            }
+                            if (match) {
+                                occDate = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                QString timeStr = obj.value(QStringLiteral("time")).toString().trimmed();
+                if (timeStr.isEmpty()) {
+                    timeStr = dueTimeStr.trimmed();
+                }
+                return isDateTimeOverdue(occDate, timeStr, now);
+            }
+        }
+    }
+
+    if (dueDateStr.trimmed().isEmpty()) {
+        return false;
+    }
+    const QDate dueDate = QDate::fromString(dueDateStr.trimmed(), QStringLiteral("yyyy-MM-dd"));
+    return isDateTimeOverdue(dueDate, dueTimeStr, now);
+}
+} // namespace
+
 void SidebarListModel::reload()
 {
     select();
+}
+
+void SidebarListModel::refreshOverdueCounts()
+{
+    const QString dbPath = DatabaseManager::instance().databasePath();
+    if (dbPath.isEmpty()) {
+        return;
+    }
+
+    QHash<QString, int> newCounts;
+    const QString connName = QStringLiteral("checkd_sidebar_overdue");
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
+        db.setDatabaseName(dbPath);
+        if (db.open()) {
+            QSqlQuery q(db);
+            if (q.exec(QStringLiteral(
+                    "SELECT list_id, due_date, due_time, repeat_json, next_occurrence "
+                    "FROM tasks WHERE completed = 0"))) {
+                const QDateTime now = QDateTime::currentDateTime();
+                while (q.next()) {
+                    const QString listId = q.value(0).toString();
+                    const QString dueDate = q.value(1).toString();
+                    const QString dueTime = q.value(2).toString();
+                    const QString repeatJson = q.value(3).toString();
+                    const QString nextOcc = q.value(4).toString();
+                    if (isTaskOverdue(dueDate, dueTime, repeatJson, nextOcc, now)) {
+                        newCounts[listId] = newCounts.value(listId, 0) + 1;
+                    }
+                }
+            }
+            db.close();
+        }
+    }
+    QSqlDatabase::removeDatabase(connName);
+
+    if (newCounts != m_overdueCounts) {
+        m_overdueCounts = newCounts;
+        if (!records_.isEmpty()) {
+            Q_EMIT dataChanged(index(0, 0), index(records_.count() - 1, 0), { OverdueCountRole, HasOverdueRole });
+        }
+    }
 }
 
 bool SidebarListModel::getResults(const AsyncSql::QueryResult &result)
@@ -451,6 +601,7 @@ bool SidebarListModel::getResults(const AsyncSql::QueryResult &result)
     const bool ok = AsyncSqlListModel::getResults(result);
     if (ok) {
         Q_EMIT countChanged();
+        refreshOverdueCounts();
     }
     return ok;
 }

@@ -388,6 +388,7 @@ void TaskListModel::addTask(const QString &title,
             qWarning() << "Failed to insert sync_link for task:" << sq.lastError().text();
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -437,6 +438,7 @@ void TaskListModel::setTitle(int row, const QString &title)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -486,6 +488,7 @@ void TaskListModel::setDescription(int row, const QString &description)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -534,6 +537,7 @@ void TaskListModel::setDueDate(int row, const QString &dueDate)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -582,6 +586,7 @@ void TaskListModel::setDueTime(int row, const QString &dueTime)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -631,6 +636,7 @@ void TaskListModel::setCompleted(int row, bool completed)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -685,6 +691,7 @@ void TaskListModel::setRepeat(int row, const QString &repeatRule, const QString 
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -729,6 +736,7 @@ bool TaskListModel::remove(int row)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -844,6 +852,7 @@ bool TaskListModel::moveToList(int row, const QString &targetListId)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);

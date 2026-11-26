@@ -1,6 +1,7 @@
 #ifndef SIDEBARLISTMODEL_H
 #define SIDEBARLISTMODEL_H
 
+#include <QHash>
 #include <QtQml/qqmlregistration.h>
 #include "asyncsql/asyncsqllistmodel.h"
 
@@ -19,7 +20,9 @@ public:
         ColorRole,
         ModelColorRole,
         PositionRole,
-        UpdatedAtRole
+        UpdatedAtRole,
+        OverdueCountRole,
+        HasOverdueRole
     };
     Q_ENUM(ListRoles)
 
@@ -41,6 +44,7 @@ public:
     Q_INVOKABLE void deleteList(int row);
     Q_INVOKABLE void move(int from, int to);
     Q_INVOKABLE void reload();
+    Q_INVOKABLE void refreshOverdueCounts();
 
 Q_SIGNALS:
     void countChanged();
@@ -48,6 +52,9 @@ Q_SIGNALS:
 protected:
     void onInit(QSqlDatabase &db) override;
     bool getResults(const AsyncSql::QueryResult &result) override;
+
+private:
+    QHash<QString, int> m_overdueCounts;
 };
 
 #endif // SIDEBARLISTMODEL_H
