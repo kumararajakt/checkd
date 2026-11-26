@@ -5,6 +5,7 @@
 #include <QPointer>
 
 class QQuickWindow;
+class QQmlEngine;
 class KStatusNotifierItem;
 class QAction;
 
@@ -17,11 +18,13 @@ public:
     ~SystemTray() override;
 
     void setAssociatedWindow(QQuickWindow *window);
+    void setQmlEngine(QQmlEngine *engine);
 
     Q_INVOKABLE void showNotification(const QString &title, const QString &message);
     Q_INVOKABLE void toggleWindow();
     Q_INVOKABLE void hideWindow();
     Q_INVOKABLE void showWindow();
+    Q_INVOKABLE void trimMemory();
 
 Q_SIGNALS:
     void openSettingsRequested();
@@ -36,6 +39,7 @@ private:
     void setupTray();
 
     QPointer<QQuickWindow> m_window;
+    QPointer<QQmlEngine> m_engine;
     KStatusNotifierItem *m_trayItem = nullptr;
     QAction *m_toggleAction = nullptr;
     bool m_isQuitting = false;

@@ -16,6 +16,11 @@
 
 int main(int argc, char *argv[])
 {
+#if defined(Q_OS_LINUX)
+    if (!qEnvironmentVariableIsSet("MALLOC_ARENA_MAX")) {
+        qputenv("MALLOC_ARENA_MAX", "2");
+    }
+#endif
     qSetMessagePattern(QStringLiteral("%{time hh:mm:ss.zzz} [%{type}] %{message}"));
     KLocalizedString::setApplicationDomain(QByteArrayLiteral("checkd"));
     KIconTheme::initTheme();
@@ -35,6 +40,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
 
     SystemTray systemTray(nullptr, &app);
+    systemTray.setQmlEngine(&engine);
     engine.setInitialProperties({
         {QStringLiteral("systemTray"), QVariant::fromValue(&systemTray)}
     });

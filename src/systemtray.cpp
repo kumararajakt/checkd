@@ -5,9 +5,15 @@
 #include <QCloseEvent>
 #include <QIcon>
 #include <QMenu>
+#include <QQmlEngine>
 #include <QQuickWindow>
+#include <QTimer>
 #include <KLocalizedString>
 #include <KStatusNotifierItem>
+
+#if defined(Q_OS_LINUX)
+#include <malloc.h>
+#endif
 
 SystemTray::SystemTray(QQuickWindow *window, QObject *parent)
     : QObject(parent)
@@ -42,11 +48,19 @@ void SystemTray::setAssociatedWindow(QQuickWindow *window)
             if (m_toggleAction) {
                 m_toggleAction->setText(visible ? i18n("Hide CheckD") : i18n("Open CheckD"));
             }
+            if (!visible) {
+                QTimer::singleShot(150, this, &SystemTray::trimMemory);
+            }
         });
         if (m_toggleAction) {
             m_toggleAction->setText(m_window->isVisible() ? i18n("Hide CheckD") : i18n("Open CheckD"));
         }
     }
+}
+
+void SystemTray::setQmlEngine(QQmlEngine *engine)
+{
+    m_engine = engine;
 }
 
 void SystemTray::setupTray()
@@ -118,6 +132,21 @@ void SystemTray::hideWindow()
     } else if (m_window) {
         m_window->hide();
     }
+    QTimer::singleShot(150, this, &SystemTray::trimMemory);
+}
+
+void SystemTray::trimMemory()
+{
+    if (m_window && !m_window->isVisible()) {
+        m_window->releaseResources();
+    }
+    if (m_engine) {
+        m_engine->trimComponentCache();
+        m_engine->collectGarbage();
+    }
+#if defined(Q_OS_LINUX)
+    malloc_trim(0);
+#endif
 }
 
 void SystemTray::showWindow()
