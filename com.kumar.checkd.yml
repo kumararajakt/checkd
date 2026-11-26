@@ -28,7 +28,7 @@ modules:
   - name: checkd
     buildsystem: cmake-ninja
     config-opts:
-      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DCMAKE_BUILD_TYPE=Release
       - -DBUILD_TESTING=OFF
     sources:
       - type: dir

@@ -81,7 +81,7 @@ jobs:
       - name: Build and Install Application to AppDir
         run: |
           cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
             -DBUILD_TESTING=OFF
           cmake --build build
