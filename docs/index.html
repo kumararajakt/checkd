@@ -4,73 +4,255 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CheckD — Desktop Task and Todo Manager</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
   <style>
     :root {
       color-scheme: light dark;
       --bg: #f8fafc;
       --card: #ffffff;
+      --card-alt: #f1f5f9;
       --text: #0f172a;
       --muted: #475569;
       --accent: #3b82f6;
+      --accent-hover: #2563eb;
       --border: #e2e8f0;
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0f172a;
-        --card: #1e293b;
+        --bg: #0b1120;
+        --card: #111827;
+        --card-alt: #1e293b;
         --text: #f1f5f9;
         --muted: #94a3b8;
         --accent: #60a5fa;
-        --border: #334155;
+        --accent-hover: #3b82f6;
+        --border: #1f2937;
+        --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
       }
     }
+    * { box-sizing: border-box; }
     body {
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       margin: 0;
-      padding: 2rem 1rem;
+      padding: 2.5rem 1.25rem;
       line-height: 1.6;
     }
-    main {
-      max-width: 720px;
+    .container {
+      max-width: 960px;
       margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.85rem;
+      margin-bottom: 0.75rem;
+    }
+    .brand img {
+      width: 52px;
+      height: 52px;
+    }
+    .brand h1 {
+      font-size: 2.25rem;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+    .tagline {
+      font-size: 1.15rem;
+      color: var(--muted);
+      max-width: 600px;
+      margin: 0 auto 1.5rem;
+    }
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 0.65rem 1.25rem;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover {
+      background: var(--card-alt);
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    .preview {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 0.85rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 3rem;
+    }
+    .preview-tabs {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 0.85rem;
+    }
+    .tab-btn {
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 0.45rem 0.95rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-alt);
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .tab-btn:hover {
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .preview img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+    }
+    .features-title {
+      text-align: center;
+      font-size: 1.5rem;
+      margin: 0 0 1.25rem;
+    }
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-bottom: 3rem;
+    }
+    .feature-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 2rem;
+      padding: 1.25rem;
     }
-    h1 { margin-top: 0; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .links { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem; }
-    .btn {
-      display: inline-block;
-      padding: 0.55rem 1rem;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-weight: 500;
+    .feature-card h3 {
+      margin: 0 0 0.4rem;
+      font-size: 1.05rem;
     }
-    footer { margin-top: 2rem; font-size: 0.9rem; color: var(--muted); }
+    .feature-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    footer {
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+    }
+    footer a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    footer a:hover {
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
-  <main>
-    <h1>CheckD</h1>
-    <p>CheckD is a fast, lightweight desktop task and todo manager built with Kirigami and Qt.</p>
-    <ul>
-      <li>Organize tasks into color-coded lists</li>
-      <li>Due dates, times, repeating schedules, and desktop notifications</li>
-      <li>Offline-first local storage with optional Google Calendar sync</li>
-    </ul>
-    <div class="links">
-      <a class="btn" href="https://github.com/kumararajakt/checkd">Source Code on GitHub</a>
-      <a class="btn" href="privacy.html">Privacy Policy</a>
-      <a class="btn" href="https://github.com/kumararajakt/checkd/issues">Report an Issue</a>
-    </div>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <img src="assets/icon.svg" alt="CheckD icon">
+        <h1>CheckD</h1>
+      </div>
+      <p class="tagline">
+        A fast, lightweight, offline-first desktop task and todo manager built with Qt and Kirigami.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/kumararajakt/checkd/releases">Download</a>
+        <a class="btn" href="https://github.com/kumararajakt/checkd">Source on GitHub</a>
+        <a class="btn" href="privacy.html">Privacy Policy</a>
+      </div>
+    </header>
+
+    <section class="preview" aria-label="Application screenshots">
+      <div class="preview-tabs" role="tablist">
+        <button class="tab-btn active" type="button" data-src="assets/mainwindow.png" data-alt="CheckD main window showing task lists, due dates, and overdue indicators">Main View</button>
+        <button class="tab-btn" type="button" data-src="assets/mainwindow_2.png" data-alt="CheckD task list details and editing view">Task Management</button>
+        <button class="tab-btn" type="button" data-src="assets/settings.png" data-alt="CheckD settings and Google Calendar sync configuration">Settings &amp; Sync</button>
+      </div>
+      <img id="preview-img" src="assets/mainwindow.png" alt="CheckD main window showing task lists, due dates, and overdue indicators">
+    </section>
+
+    <h2 class="features-title">Features</h2>
+    <section class="features">
+      <div class="feature-card">
+        <h3>Color-Coded Lists</h3>
+        <p>Organize tasks into custom, color-coded lists in the sidebar with drag-and-drop or inline editing.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Due Dates &amp; Overdue Alerts</h3>
+        <p>Set due dates and times with clear overdue badges on both individual tasks and sidebar lists.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Repeating Schedules</h3>
+        <p>Create recurring tasks (daily, weekly on specific days, monthly, or custom intervals) effortlessly.</p>
+      </div>
+      <div class="feature-card">
+        <h3>System Tray &amp; Notifications</h3>
+        <p>Stay on top of reminders with native desktop notifications and quick show/hide tray integration.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Offline-First Storage</h3>
+        <p>All tasks and lists are stored locally in SQLite for instant startup and reliable offline access.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Optional Google Calendar Sync</h3>
+        <p>Optionally connect your Google account via OAuth 2.0 to keep your tasks synchronized across devices.</p>
+      </div>
+    </section>
+
     <footer>
-      Licensed under the GNU General Public License v3.0 (GPL-3.0-or-later).
+      CheckD is free and open-source software licensed under the
+      <a href="https://github.com/kumararajakt/checkd/blob/master/LICENSE">GPL-3.0-or-later</a> ·
+      <a href="privacy.html">Privacy Policy</a> ·
+      <a href="https://github.com/kumararajakt/checkd/issues">Report an Issue</a>
     </footer>
-  </main>
+  </div>
+
+  <script>
+    const previewImg = document.getElementById("preview-img");
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        previewImg.src = btn.dataset.src;
+        previewImg.alt = btn.dataset.alt;
+      });
+    });
+  </script>
 </body>
 </html>
