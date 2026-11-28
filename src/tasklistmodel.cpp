@@ -66,6 +66,7 @@ QHash<int, QByteArray> TaskListModel::roleNames() const
 {
     static const QHash<int, QByteArray> roles = {
         { IdRole, "id" },
+        { TaskIdRole, "taskId" },
         { ListIdRole, "listId" },
         { TitleRole, "title" },
         { DescriptionRole, "description" },
@@ -145,6 +146,7 @@ QVariant TaskListModel::data(const QModelIndex &index, int role) const
 
     switch (role) {
     case IdRole:
+    case TaskIdRole:
         return id;
     case ListIdRole:
         return rec.value(QStringLiteral("list_id"));

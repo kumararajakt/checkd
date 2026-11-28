@@ -14,22 +14,11 @@ Kirigami.Page {
     property var selectedList: null
     property bool showAddTask: false
     property bool completedExpanded: false
-    property TaskItemDelegate expandedDelegate: null
-
-    function handleDelegateExpandedChanged(delegateItem: TaskItemDelegate) {
-        if (delegateItem.expanded) {
-            if (root.expandedDelegate && root.expandedDelegate !== delegateItem) {
-                root.expandedDelegate.expanded = false;
-            }
-            root.expandedDelegate = delegateItem;
-        } else if (root.expandedDelegate === delegateItem) {
-            root.expandedDelegate = null;
-        }
-    }
+    property string expandedTaskId: ""
 
     onSelectedListIndexChanged: {
         root.completedExpanded = false;
-        root.expandedDelegate = null;
+        root.expandedTaskId = "";
     }
 
     onShowAddTaskChanged: {
@@ -175,8 +164,10 @@ Kirigami.Page {
 
                 model: activeTasksModel
                 delegate: TaskItemDelegate {
-                    id: activeTaskDelegate
-                    onExpandedChanged: root.handleDelegateExpandedChanged(activeTaskDelegate)
+                    expanded: taskId === root.expandedTaskId
+                    onToggleExpandedRequested: id => {
+                        root.expandedTaskId = (root.expandedTaskId === id) ? "" : id;
+                    }
                 }
 
                 QQC2.BusyIndicator {
@@ -268,8 +259,10 @@ Kirigami.Page {
                 Layout.preferredHeight: root.completedExpanded ? Math.min(Kirigami.Units.gridUnit * 12, Math.max(contentHeight, 1)) : 0
                 model: completedTasksModel
                 delegate: TaskItemDelegate {
-                    id: completedTaskDelegate
-                    onExpandedChanged: root.handleDelegateExpandedChanged(completedTaskDelegate)
+                    expanded: taskId === root.expandedTaskId
+                    onToggleExpandedRequested: id => {
+                        root.expandedTaskId = (root.expandedTaskId === id) ? "" : id;
+                    }
                 }
 
                 Behavior on Layout.preferredHeight {

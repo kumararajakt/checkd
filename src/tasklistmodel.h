@@ -31,7 +31,8 @@ public:
         IsCompletedRole,
         NextOccurrenceRole,
         OccurrenceIndexRole,
-        NotifiedKeyRole
+        NotifiedKeyRole,
+        TaskIdRole
     };
     Q_ENUM(TaskRoles)
 

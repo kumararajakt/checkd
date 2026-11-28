@@ -9,6 +9,7 @@ import org.kde.kirigamiaddons.dateandtime as DateTime
 QQC2.ItemDelegate {
     id: taskItemDelegate
 
+    required property string taskId
     required property string title
     required property string description
     required property string dueDate
@@ -23,6 +24,8 @@ QQC2.ItemDelegate {
 
     property bool expanded: false
     property bool isEditing: false
+
+    signal toggleExpandedRequested(string id)
 
     function setModelProperty(propName: string, value: var) {
         if (taskItemDelegate.taskModel && typeof taskItemDelegate.taskModel.setProperty === "function") {
@@ -255,7 +258,7 @@ QQC2.ItemDelegate {
 
     onClicked: {
         if (!isEditing) {
-            expanded = !expanded;
+            toggleExpandedRequested(taskId);
         }
     }
 
