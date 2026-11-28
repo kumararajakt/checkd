@@ -562,7 +562,7 @@ void SidebarListModel::refreshOverdueCounts()
     }
 
     QHash<QString, int> newCounts;
-    const QString connName = QStringLiteral("checkd_sidebar_overdue");
+    const QString connName = QStringLiteral("checkd_sidebar_overdue_%1").arg(reinterpret_cast<quintptr>(this));
     {
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
         db.setDatabaseName(dbPath);

@@ -438,7 +438,6 @@ void TaskListModel::setTitle(int row, const QString &title)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
-        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -488,7 +487,6 @@ void TaskListModel::setDescription(int row, const QString &description)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
-        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
