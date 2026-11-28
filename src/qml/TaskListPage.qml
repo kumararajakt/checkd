@@ -14,9 +14,22 @@ Kirigami.Page {
     property var selectedList: null
     property bool showAddTask: false
     property bool completedExpanded: false
+    property TaskItemDelegate expandedDelegate: null
+
+    function handleDelegateExpandedChanged(delegateItem: TaskItemDelegate) {
+        if (delegateItem.expanded) {
+            if (root.expandedDelegate && root.expandedDelegate !== delegateItem) {
+                root.expandedDelegate.expanded = false;
+            }
+            root.expandedDelegate = delegateItem;
+        } else if (root.expandedDelegate === delegateItem) {
+            root.expandedDelegate = null;
+        }
+    }
 
     onSelectedListIndexChanged: {
         root.completedExpanded = false;
+        root.expandedDelegate = null;
     }
 
     onShowAddTaskChanged: {
@@ -161,7 +174,10 @@ Kirigami.Page {
                 clip: true
 
                 model: activeTasksModel
-                delegate: TaskItemDelegate {}
+                delegate: TaskItemDelegate {
+                    id: activeTaskDelegate
+                    onExpandedChanged: root.handleDelegateExpandedChanged(activeTaskDelegate)
+                }
 
                 QQC2.BusyIndicator {
                     anchors.centerIn: parent
@@ -251,7 +267,10 @@ Kirigami.Page {
                 clip: true
                 Layout.preferredHeight: root.completedExpanded ? Math.min(Kirigami.Units.gridUnit * 12, Math.max(contentHeight, 1)) : 0
                 model: completedTasksModel
-                delegate: TaskItemDelegate {}
+                delegate: TaskItemDelegate {
+                    id: completedTaskDelegate
+                    onExpandedChanged: root.handleDelegateExpandedChanged(completedTaskDelegate)
+                }
 
                 Behavior on Layout.preferredHeight {
                     NumberAnimation {
