@@ -132,12 +132,14 @@ void SystemTray::hideWindow()
     } else if (m_window) {
         m_window->hide();
     }
-    QTimer::singleShot(150, this, &SystemTray::trimMemory);
 }
 
 void SystemTray::trimMemory()
 {
-    if (m_window && !m_window->isVisible()) {
+    if (m_window && m_window->isVisible()) {
+        return;
+    }
+    if (m_window) {
         m_window->releaseResources();
     }
     if (m_engine) {
