@@ -59,6 +59,7 @@ int main(int argc, char *argv[])
     NotificationManager::instance().setAssociatedWindow(mainWindow);
     engine.rootContext()->setContextProperty(QStringLiteral("notificationManager"), &NotificationManager::instance());
     engine.rootContext()->setContextProperty(QStringLiteral("syncManager"), &SyncManager::instance());
+    NotificationManager::instance().resetNotifications();
     NotificationManager::instance().checkNotifications();
 
     if (SyncManager::instance().isSignedIn()) {
