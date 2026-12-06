@@ -14,8 +14,15 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
+#ifdef CHECKD_UI_KIRIGAMI
 #include <KLocalizedString>
 #include <KNotification>
+#else
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QVariantMap>
+#endif
 
 #include "databasemanager.h"
 
@@ -28,7 +35,24 @@ NotificationManager &NotificationManager::instance()
 NotificationManager::NotificationManager(QObject *parent)
     : QObject(parent)
 {
+#ifdef CHECKD_UI_KIRIGAMI
     ensureNotifyRcExists();
+#else
+    QDBusConnection::sessionBus().connect(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("ActionInvoked"),
+        this,
+        SLOT(onDBusActionInvoked(quint32,QString)));
+    QDBusConnection::sessionBus().connect(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("NotificationClosed"),
+        this,
+        SLOT(onDBusNotificationClosed(quint32,quint32)));
+#endif
     connect(&m_timer, &QTimer::timeout, this, &NotificationManager::onCheckTimer);
     // Check every 30 seconds
     m_timer.start(30000);
@@ -197,6 +221,7 @@ void NotificationManager::sendNotification(const QString &taskId, const QString 
     Q_UNUSED(repeatJson)
     Q_UNUSED(nextOcc)
 
+#ifdef CHECKD_UI_KIRIGAMI
     auto *notification = new KNotification(QStringLiteral("taskNotification"), KNotification::CloseOnTimeout);
     notification->setComponentName(QStringLiteral("checkd"));
     notification->setTitle(title.isEmpty() ? i18n("CheckD Task") : title);
@@ -221,7 +246,67 @@ void NotificationManager::sendNotification(const QString &taskId, const QString 
     });
 
     notification->sendEvent();
+#else
+    const QString summary = title.isEmpty() ? tr("CheckD Task") : title;
+    const QString iconName = QIcon::hasThemeIcon(QStringLiteral("com.kumar.checkd"))
+        ? QStringLiteral("com.kumar.checkd")
+        : (QIcon::hasThemeIcon(QStringLiteral("checkd")) ? QStringLiteral("checkd") : QStringLiteral("checkbox"));
+
+    QDBusInterface iface(QStringLiteral("org.freedesktop.Notifications"),
+                         QStringLiteral("/org/freedesktop/Notifications"),
+                         QStringLiteral("org.freedesktop.Notifications"),
+                         QDBusConnection::sessionBus());
+    if (iface.isValid()) {
+        const QStringList actions = {
+            QStringLiteral("default"), tr("Open CheckD"),
+            QStringLiteral("complete"), tr("Mark as Completed")
+        };
+        const QVariantMap hints = {
+            {QStringLiteral("desktop-entry"), QStringLiteral("com.kumar.checkd")}
+        };
+        QDBusReply<quint32> reply = iface.call(
+            QStringLiteral("Notify"),
+            QStringLiteral("CheckD"),
+            quint32(0),
+            iconName,
+            summary,
+            body,
+            actions,
+            hints,
+            int(-1));
+        if (reply.isValid() && reply.value() > 0) {
+            m_pendingNotifTaskIds.insert(reply.value(), taskId);
+            return;
+        }
+    }
+
+    Q_EMIT notificationRequested(summary, body);
+#endif
 }
+
+#ifndef CHECKD_UI_KIRIGAMI
+void NotificationManager::onDBusActionInvoked(quint32 id, const QString &actionKey)
+{
+    const QString taskId = m_pendingNotifTaskIds.take(id);
+    if (actionKey == QLatin1String("complete")) {
+        if (!taskId.isEmpty()) {
+            markTaskCompleted(taskId);
+        }
+    } else if (actionKey == QLatin1String("default")) {
+        if (m_window) {
+            m_window->show();
+            m_window->raise();
+            m_window->requestActivate();
+        }
+    }
+}
+
+void NotificationManager::onDBusNotificationClosed(quint32 id, quint32 reason)
+{
+    Q_UNUSED(reason)
+    m_pendingNotifTaskIds.remove(id);
+}
+#endif
 
 void NotificationManager::markTaskCompleted(const QString &taskId)
 {

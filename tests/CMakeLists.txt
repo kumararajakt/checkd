@@ -31,7 +31,7 @@ add_executable(tst_tasklistmodel
     ../src/sidebarlistmodel.cpp
     ../src/tasklistmodel.cpp
     ../src/taskfilterproxymodel.cpp
-    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:../src/notificationmanager.cpp>
+    ../src/notificationmanager.cpp
     ../src/googleauth.cpp
     ../src/googlecalendarservice.cpp
     ../src/syncmanager.cpp
@@ -52,36 +52,36 @@ target_link_libraries(tst_tasklistmodel PRIVATE
     Qt6::Network
     $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::I18n>
     $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::Notifications>
+    $<$<STREQUAL:${CHECKD_UI},QT>:Qt6::DBus>
     asyncsql
 )
 
 add_test(NAME tst_tasklistmodel COMMAND tst_tasklistmodel)
 
-if(CHECKD_UI STREQUAL "KIRIGAMI")
-    add_executable(tst_notificationmanager
-        tst_notificationmanager.cpp
-        ../src/databasemanager.cpp
-        ../src/notificationmanager.cpp
-    )
+add_executable(tst_notificationmanager
+    tst_notificationmanager.cpp
+    ../src/databasemanager.cpp
+    ../src/notificationmanager.cpp
+)
 
-    target_include_directories(tst_notificationmanager PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../src
-    )
+target_include_directories(tst_notificationmanager PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src
+)
 
-    target_compile_options(tst_notificationmanager PRIVATE -fexceptions)
+target_compile_options(tst_notificationmanager PRIVATE -fexceptions)
 
-    target_link_libraries(tst_notificationmanager PRIVATE
-        Qt6::Core
-        Qt6::Test
-        Qt6::Sql
-        Qt6::Gui
-        KF6::I18n
-        KF6::Notifications
-        asyncsql
-    )
+target_link_libraries(tst_notificationmanager PRIVATE
+    Qt6::Core
+    Qt6::Test
+    Qt6::Sql
+    Qt6::Gui
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::I18n>
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::Notifications>
+    $<$<STREQUAL:${CHECKD_UI},QT>:Qt6::DBus>
+    asyncsql
+)
 
-    add_test(NAME tst_notificationmanager COMMAND tst_notificationmanager)
-endif()
+add_test(NAME tst_notificationmanager COMMAND tst_notificationmanager)
 
 add_executable(tst_appsettings
     tst_appsettings.cpp

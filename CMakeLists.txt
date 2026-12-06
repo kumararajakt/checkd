@@ -58,6 +58,7 @@ if(CHECKD_UI STREQUAL "KIRIGAMI")
     ecm_find_qmlmodule(org.kde.kirigamiaddons.formcard REQUIRED)
     add_compile_definitions(CHECKD_UI_KIRIGAMI)
 else()
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
     add_compile_definitions(CHECKD_UI_QT)
 endif()
 

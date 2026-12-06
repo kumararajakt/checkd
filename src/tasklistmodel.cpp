@@ -9,9 +9,7 @@
 
 #include "asyncsql/databaseexception.h"
 #include "databasemanager.h"
-#ifdef CHECKD_UI_KIRIGAMI
 #include "notificationmanager.h"
-#endif
 #include "syncmanager.h"
 
 using namespace AsyncSql;
@@ -25,9 +23,7 @@ TaskListModel::TaskListModel(QObject *parent)
     connect(this, &QAbstractItemModel::modelReset, this, &TaskListModel::countChanged);
     connect(this, &QAbstractItemModel::rowsInserted, this, &TaskListModel::countChanged);
     connect(this, &QAbstractItemModel::rowsRemoved, this, &TaskListModel::countChanged);
-#ifdef CHECKD_UI_KIRIGAMI
     connect(&NotificationManager::instance(), &NotificationManager::taskStateChanged, this, &TaskListModel::reload);
-#endif
     connect(&SyncManager::instance(), &SyncManager::dataReloadRequested, this, &TaskListModel::reload);
 }
 

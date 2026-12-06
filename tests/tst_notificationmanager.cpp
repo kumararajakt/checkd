@@ -5,7 +5,9 @@
 #include <QSqlQuery>
 #include <QJsonDocument>
 #include <QJsonObject>
+#ifdef CHECKD_UI_KIRIGAMI
 #include <KLocalizedString>
+#endif
 #include "databasemanager.h"
 #include "notificationmanager.h"
 
@@ -15,7 +17,9 @@ class TestNotificationManager : public QObject
 
 private Q_SLOTS:
     void initTestCase() {
+#ifdef CHECKD_UI_KIRIGAMI
         KLocalizedString::setApplicationDomain(QByteArrayLiteral("checkd"));
+#endif
         m_tempDir = std::make_unique<QTemporaryDir>();
         QVERIFY(m_tempDir->isValid());
 

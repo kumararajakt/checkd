@@ -12,11 +12,11 @@
 #include <KIconTheme>
 #include <KLocalizedContext>
 #include <KLocalizedString>
-#include "notificationmanager.h"
 #endif
 
 #include "appsettings.h"
 #include "databasemanager.h"
+#include "notificationmanager.h"
 #include "sidebarlistmodel.h"
 #include "syncmanager.h"
 #include "systemtray.h"
@@ -88,12 +88,14 @@ int main(int argc, char *argv[])
     QQuickWindow *mainWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     systemTray.setAssociatedWindow(mainWindow);
 
-#ifdef CHECKD_UI_KIRIGAMI
     NotificationManager::instance().setAssociatedWindow(mainWindow);
     engine.rootContext()->setContextProperty(QStringLiteral("notificationManager"), &NotificationManager::instance());
+#ifndef CHECKD_UI_KIRIGAMI
+    QObject::connect(&NotificationManager::instance(), &NotificationManager::notificationRequested,
+                     &systemTray, &SystemTray::showNotification);
+#endif
     NotificationManager::instance().resetNotifications();
     NotificationManager::instance().checkNotifications();
-#endif
 
     if (SyncManager::instance().isSignedIn()) {
         QTimer::singleShot(1000, &SyncManager::instance(), &SyncManager::sync);

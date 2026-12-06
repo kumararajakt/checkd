@@ -5,6 +5,9 @@
 #include <QPointer>
 #include <QTimer>
 #include <QDate>
+#ifndef CHECKD_UI_KIRIGAMI
+#include <QHash>
+#endif
 
 class QWindow;
 
@@ -29,9 +32,14 @@ public:
 
 Q_SIGNALS:
     void taskStateChanged();
+    void notificationRequested(const QString &title, const QString &message);
 
 private Q_SLOTS:
     void onCheckTimer();
+#ifndef CHECKD_UI_KIRIGAMI
+    void onDBusActionInvoked(quint32 id, const QString &actionKey);
+    void onDBusNotificationClosed(quint32 id, quint32 reason);
+#endif
 
 private:
     void sendNotification(const QString &taskId, const QString &listId,
@@ -45,6 +53,9 @@ private:
 
     QPointer<QWindow> m_window;
     QTimer m_timer;
+#ifndef CHECKD_UI_KIRIGAMI
+    QHash<quint32, QString> m_pendingNotifTaskIds;
+#endif
 };
 
 #endif // NOTIFICATIONMANAGER_H

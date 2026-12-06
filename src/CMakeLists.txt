@@ -9,6 +9,8 @@ add_library(checkd_core STATIC
     taskfilterproxymodel.h
     systemtray.cpp
     systemtray.h
+    notificationmanager.cpp
+    notificationmanager.h
     appsettings.cpp
     appsettings.h
     googleauth.cpp
@@ -40,11 +42,6 @@ target_link_libraries(checkd_core PUBLIC
 )
 
 if(CHECKD_UI STREQUAL "KIRIGAMI")
-    target_sources(checkd_core PRIVATE
-        notificationmanager.cpp
-        notificationmanager.h
-    )
-
     target_link_libraries(checkd_core PUBLIC
         KF6::I18n
         KF6::StatusNotifierItem
@@ -100,6 +97,10 @@ if(CHECKD_UI STREQUAL "KIRIGAMI")
         COMMENT "Updating QML module symlinks for qmllint / qmlls"
     )
 elseif(CHECKD_UI STREQUAL "QT")
+    target_link_libraries(checkd_core PUBLIC
+        Qt6::DBus
+    )
+
     if(COMMAND qt_policy)
         qt_policy(SET QTP0001 NEW)
         qt_policy(SET QTP0004 NEW)
