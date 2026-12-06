@@ -18,7 +18,9 @@ private Q_SLOTS:
     void testCloseToTray();
     void testAutostart();
     void testLastSelectedListId();
+#ifdef CHECKD_UI_KIRIGAMI
     void testQmlGeneralSettingsPage();
+#endif
     void cleanupTestCase();
 
 private:
@@ -101,17 +103,19 @@ void TestAppSettings::testLastSelectedListId()
     QCOMPARE(spy.count(), 2);
 }
 
+#ifdef CHECKD_UI_KIRIGAMI
 void TestAppSettings::testQmlGeneralSettingsPage()
 {
     qmlRegisterSingletonInstance<AppSettings>("org.checkd", 1, 0, "AppSettings", &AppSettings::instance());
     QQmlEngine engine;
-    QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/src/qml/GeneralSettingsPage.qml")));
+    QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/src/kirigami/GeneralSettingsPage.qml")));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     QObject *obj = component.create();
     QVERIFY(obj != nullptr);
     QCOMPARE(obj->property("title").toString(), QStringLiteral("General"));
     delete obj;
 }
+#endif
 
 void TestAppSettings::cleanupTestCase()
 {

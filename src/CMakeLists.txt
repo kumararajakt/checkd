@@ -1,13 +1,4 @@
-add_executable(checkd)
-
-ecm_add_qml_module(checkd
-    URI
-    org.checkd
-)
-
-target_sources(checkd
-    PRIVATE
-    main.cpp
+add_library(checkd_core STATIC
     databasemanager.cpp
     databasemanager.h
     sidebarlistmodel.cpp
@@ -16,10 +7,6 @@ target_sources(checkd
     tasklistmodel.h
     taskfilterproxymodel.cpp
     taskfilterproxymodel.h
-    systemtray.cpp
-    systemtray.h
-    notificationmanager.cpp
-    notificationmanager.h
     appsettings.cpp
     appsettings.h
     googleauth.cpp
@@ -30,28 +17,16 @@ target_sources(checkd
     syncmanager.h
 )
 
-target_compile_options(checkd
-    PRIVATE
+target_include_directories(checkd_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_compile_options(checkd_core PRIVATE
     -fexceptions
 )
 
-
-
-ecm_target_qml_sources(checkd
-    SOURCES
-    qml/Main.qml
-    qml/SidebarView.qml
-    qml/SidebarListDelegate.qml
-    qml/ColorPickerPopup.qml
-    qml/TaskListPage.qml
-    qml/TaskItemDelegate.qml
-    qml/RepeatDialog.qml
-    qml/GeneralSettingsPage.qml
-    qml/GoogleSyncPage.qml
-)
-
-target_link_libraries(checkd
-    PRIVATE
+target_link_libraries(checkd_core PUBLIC
+    Qt6::Core
     Qt6::Quick
     Qt6::Qml
     Qt6::Gui
@@ -59,23 +34,99 @@ target_link_libraries(checkd
     Qt6::Widgets
     Qt6::Sql
     Qt6::Network
-    KF6::I18n
-    KF6::CoreAddons
-    KF6::IconThemes
-    KF6::StatusNotifierItem
-    KF6::Notifications
     asyncsql
 )
 
-install(TARGETS checkd ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+if(CHECKD_UI STREQUAL "KIRIGAMI")
+    target_sources(checkd_core PRIVATE
+        systemtray.cpp
+        systemtray.h
+        notificationmanager.cpp
+        notificationmanager.h
+    )
 
-# Maintain symlinks to compiled QML module for qmllint and QML language server (qmlls)
-execute_process(COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/org")
-execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_SOURCE_DIR}/org")
-execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_CURRENT_SOURCE_DIR}/qml/org")
+    target_link_libraries(checkd_core PUBLIC
+        KF6::I18n
+        KF6::StatusNotifierItem
+        KF6::Notifications
+    )
 
-add_custom_command(TARGET checkd POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_SOURCE_DIR}/org"
-    COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_CURRENT_SOURCE_DIR}/qml/org"
-    COMMENT "Updating QML module symlinks for qmllint / qmlls"
-)
+    add_executable(checkd)
+
+    ecm_add_qml_module(checkd
+        URI
+        org.checkd
+    )
+
+    target_sources(checkd
+        PRIVATE
+        main.cpp
+    )
+
+    target_compile_options(checkd
+        PRIVATE
+        -fexceptions
+    )
+
+    ecm_target_qml_sources(checkd
+        SOURCES
+        kirigami/Main.qml
+        kirigami/SidebarView.qml
+        kirigami/SidebarListDelegate.qml
+        kirigami/ColorPickerPopup.qml
+        kirigami/TaskListPage.qml
+        kirigami/TaskItemDelegate.qml
+        kirigami/RepeatDialog.qml
+        kirigami/GeneralSettingsPage.qml
+        kirigami/GoogleSyncPage.qml
+    )
+
+    target_link_libraries(checkd
+        PRIVATE
+        checkd_core
+        KF6::CoreAddons
+        KF6::IconThemes
+    )
+
+    install(TARGETS checkd ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+
+    # Maintain symlinks to compiled QML module for qmllint and QML language server (qmlls)
+    execute_process(COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/org")
+    execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_SOURCE_DIR}/org")
+    execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_CURRENT_SOURCE_DIR}/kirigami/org")
+
+    add_custom_command(TARGET checkd POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_SOURCE_DIR}/org"
+        COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_BINARY_DIR}/bin/org" "${CMAKE_CURRENT_SOURCE_DIR}/kirigami/org"
+        COMMENT "Updating QML module symlinks for qmllint / qmlls"
+    )
+elseif(CHECKD_UI STREQUAL "QT")
+    if(COMMAND qt_policy)
+        qt_policy(SET QTP0001 NEW)
+        qt_policy(SET QTP0004 NEW)
+    endif()
+
+    qt_add_executable(checkd-qt
+        main.cpp
+    )
+
+    qt_add_qml_module(checkd-qt
+        URI org.checkd.qt
+        VERSION 1.0
+        NO_IMPORT_SCAN
+        QML_FILES
+            qml/Main.qml
+    )
+
+    target_compile_options(checkd-qt
+        PRIVATE
+        -fexceptions
+    )
+
+    target_link_libraries(checkd-qt
+        PRIVATE
+        checkd_core
+    )
+
+    install(TARGETS checkd-qt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()

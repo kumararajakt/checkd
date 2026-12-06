@@ -31,7 +31,7 @@ add_executable(tst_tasklistmodel
     ../src/sidebarlistmodel.cpp
     ../src/tasklistmodel.cpp
     ../src/taskfilterproxymodel.cpp
-    ../src/notificationmanager.cpp
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:../src/notificationmanager.cpp>
     ../src/googleauth.cpp
     ../src/googlecalendarservice.cpp
     ../src/syncmanager.cpp
@@ -50,36 +50,38 @@ target_link_libraries(tst_tasklistmodel PRIVATE
     Qt6::Sql
     Qt6::Qml
     Qt6::Network
-    KF6::I18n
-    KF6::Notifications
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::I18n>
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::Notifications>
     asyncsql
 )
 
 add_test(NAME tst_tasklistmodel COMMAND tst_tasklistmodel)
 
-add_executable(tst_notificationmanager
-    tst_notificationmanager.cpp
-    ../src/databasemanager.cpp
-    ../src/notificationmanager.cpp
-)
+if(CHECKD_UI STREQUAL "KIRIGAMI")
+    add_executable(tst_notificationmanager
+        tst_notificationmanager.cpp
+        ../src/databasemanager.cpp
+        ../src/notificationmanager.cpp
+    )
 
-target_include_directories(tst_notificationmanager PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../src
-)
+    target_include_directories(tst_notificationmanager PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src
+    )
 
-target_compile_options(tst_notificationmanager PRIVATE -fexceptions)
+    target_compile_options(tst_notificationmanager PRIVATE -fexceptions)
 
-target_link_libraries(tst_notificationmanager PRIVATE
-    Qt6::Core
-    Qt6::Test
-    Qt6::Sql
-    Qt6::Gui
-    KF6::I18n
-    KF6::Notifications
-    asyncsql
-)
+    target_link_libraries(tst_notificationmanager PRIVATE
+        Qt6::Core
+        Qt6::Test
+        Qt6::Sql
+        Qt6::Gui
+        KF6::I18n
+        KF6::Notifications
+        asyncsql
+    )
 
-add_test(NAME tst_notificationmanager COMMAND tst_notificationmanager)
+    add_test(NAME tst_notificationmanager COMMAND tst_notificationmanager)
+endif()
 
 add_executable(tst_appsettings
     tst_appsettings.cpp
@@ -94,6 +96,7 @@ target_compile_options(tst_appsettings PRIVATE -fexceptions)
 
 target_compile_definitions(tst_appsettings PRIVATE
     SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:CHECKD_UI_KIRIGAMI>
 )
 
 target_link_libraries(tst_appsettings PRIVATE
@@ -101,7 +104,7 @@ target_link_libraries(tst_appsettings PRIVATE
     Qt6::Test
     Qt6::Quick
     Qt6::Qml
-    KF6::Kirigami
+    $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::Kirigami>
 )
 
 add_test(NAME tst_appsettings COMMAND tst_appsettings)

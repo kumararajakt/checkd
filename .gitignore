@@ -35,7 +35,7 @@ build/
 *.qmlls.ini
 .qmlls.ini
 org
-src/qml/org
+src/kirigami/org
 
 # Qt unit tests
 target_wrapper.*

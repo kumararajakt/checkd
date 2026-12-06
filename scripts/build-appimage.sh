@@ -108,7 +108,7 @@ for p in libqwayland.so libqwayland-generic.so libqwayland-egl.so; do
   fi
 done
 export EXTRA_PLATFORM_PLUGINS="$PLUGINS"
-export QML_SOURCES_PATHS="$(pwd)/src/qml"
+export QML_SOURCES_PATHS="$(pwd)/src/kirigami"
 export EXTRA_QT_MODULES="core;gui;quick;widgets;sql;svg;quickcontrols2;network"
 
 cat << 'EOF' > "${BUILD_DIR}/AppRun"

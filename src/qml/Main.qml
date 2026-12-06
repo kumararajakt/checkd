@@ -1,91 +1,52 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import org.kde.kirigami as Kirigami
-import org.kde.kirigamiaddons.settings as KirigamiSettings
-import org.checkd
+import QtQuick.Controls
+import QtQuick.Layouts
+import Qt.labs.platform as Platform
+import org.checkd.qt
 
-Kirigami.ApplicationWindow {
+ApplicationWindow {
     id: root
-    required property var systemTray
 
-    width: Kirigami.Settings.isMobile ? -1 : Kirigami.Units.gridUnit * 65
-    height: Kirigami.Settings.isMobile ? -1 : Kirigami.Units.gridUnit * 45
-
+    width: 1040
+    height: 720
+    minimumWidth: 640
+    minimumHeight: 480
+    visible: true
     title: qsTr("CheckD")
 
-    Component {
-        id: generalSettingsComponent
-        GeneralSettingsPage {}
-    }
+    Platform.MenuBar {
+        Platform.Menu {
+            title: qsTr("&File")
+            Platform.MenuItem { text: qsTr("New List") }
+            Platform.MenuItem { text: qsTr("New Task") }
+            Platform.MenuSeparator {}
+            Platform.MenuItem { text: qsTr("Settings") }
+            Platform.MenuSeparator {}
+            Platform.MenuItem { text: qsTr("Quit") }
+        }
 
-    Component {
-        id: googleSyncSettingsComponent
-        GoogleSyncPage {}
-    }
+        Platform.Menu {
+            title: qsTr("&Edit")
+            Platform.MenuItem { text: qsTr("Undo") }
+            Platform.MenuItem { text: qsTr("Redo") }
+        }
 
-    KirigamiSettings.ConfigurationModule {
-        id: generalModule
-        moduleId: "general"
-        text: qsTr("General")
-        icon.name: "settings-configure"
-        page: () => generalSettingsComponent
-    }
+        Platform.Menu {
+            title: qsTr("&View")
+            Platform.MenuItem { text: qsTr("Show Sidebar") }
+            Platform.MenuItem { text: qsTr("Show Completed Tasks") }
+        }
 
-    KirigamiSettings.ConfigurationModule {
-        id: googleSyncModule
-        moduleId: "googlesync"
-        text: qsTr("Google Sync")
-        icon.name: "view-refresh"
-        page: () => googleSyncSettingsComponent
-    }
-
-    KirigamiSettings.ConfigurationView {
-        id: configView
-        window: root
-
-        modules: SyncManager.available ? [generalModule, googleSyncModule] : [generalModule]
-    }
-
-    Connections {
-        target: root.systemTray
-        function onOpenSettingsRequested() {
-            root.show();
-            root.raise();
-            root.requestActivate();
-            configView.open();
+        Platform.Menu {
+            title: qsTr("&Help")
+            Platform.MenuItem { text: qsTr("About CheckD") }
         }
     }
 
-    globalDrawer: Kirigami.GlobalDrawer {
-        id: sidebarDrawer
-        modal: !root.wideScreen
-        drawerOpen: root.wideScreen
-        handleVisible: !root.wideScreen
-        width: Kirigami.Units.gridUnit * 14
-
-        contentItem: SidebarView {
-            id: sidebar
-            onOpenSettingsRequested: {
-                configView.open();
-            }
-        }
-    }
-
-    pageStack.initialPage: TaskListPage {
-        selectedListIndex: sidebar.currentIndex
-        listsCount: sidebar.count
-        selectedList: sidebar.currentItem
-
-        onCreateListRequested: {
-            if (!sidebarDrawer.drawerOpen) {
-                sidebarDrawer.open();
-            }
-            sidebar.focusNewList();
-        }
-
-        onOpenSettingsRequested: {
-            configView.open();
-        }
+    Label {
+        anchors.centerIn: parent
+        text: qsTr("CheckD — Pure Qt QML UI")
     }
 }
