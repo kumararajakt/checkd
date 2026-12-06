@@ -156,31 +156,10 @@ Kirigami.ScrollablePage {
         delegate: SidebarListDelegate {}
     }
 
-    footer: RowLayout {
+    footer: QQC2.ItemDelegate {
         width: parent ? parent.width : 0
-        spacing: 0
-
-        QQC2.ItemDelegate {
-            Layout.fillWidth: true
-            text: qsTr("Settings")
-            icon.name: "settings-configure"
-            onClicked: sidebarView.openSettingsRequested()
-        }
-
-        QQC2.ToolButton {
-            visible: SyncManager.available && SyncManager.signedIn
-            icon.name: "view-refresh"
-            enabled: !SyncManager.syncing
-            QQC2.ToolTip.text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync with Google")
-            QQC2.ToolTip.visible: hovered
-            onClicked: SyncManager.sync()
-            RotationAnimator on rotation {
-                running: SyncManager.syncing
-                from: 0
-                to: 360
-                loops: Animation.Infinite
-                duration: 1000
-            }
-        }
+        text: qsTr("Settings")
+        icon.name: "settings-configure"
+        onClicked: sidebarView.openSettingsRequested()
     }
 }
