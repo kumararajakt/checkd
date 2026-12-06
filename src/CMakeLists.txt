@@ -78,7 +78,6 @@ if(CHECKD_UI STREQUAL "KIRIGAMI")
         kirigami/TaskItemDelegate.qml
         kirigami/RepeatDialog.qml
         kirigami/GeneralSettingsPage.qml
-        kirigami/GoogleSyncPage.qml
     )
 
     target_link_libraries(checkd

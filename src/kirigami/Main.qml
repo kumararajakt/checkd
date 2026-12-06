@@ -19,11 +19,6 @@ Kirigami.ApplicationWindow {
         GeneralSettingsPage {}
     }
 
-    Component {
-        id: googleSyncSettingsComponent
-        GoogleSyncPage {}
-    }
-
     KirigamiSettings.ConfigurationModule {
         id: generalModule
         moduleId: "general"
@@ -32,19 +27,11 @@ Kirigami.ApplicationWindow {
         page: () => generalSettingsComponent
     }
 
-    KirigamiSettings.ConfigurationModule {
-        id: googleSyncModule
-        moduleId: "googlesync"
-        text: qsTr("Google Sync")
-        icon.name: "view-refresh"
-        page: () => googleSyncSettingsComponent
-    }
-
     KirigamiSettings.ConfigurationView {
         id: configView
         window: root
 
-        modules: SyncManager.available ? [generalModule, googleSyncModule] : [generalModule]
+        modules: [generalModule]
     }
 
     Connections {
