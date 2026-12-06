@@ -130,7 +130,6 @@ elseif(CHECKD_UI STREQUAL "QT")
             qml/TaskItemDelegate.qml
             qml/TaskListPage.qml
             qml/GeneralSettingsTab.qml
-            qml/GoogleSyncTab.qml
             qml/SettingsDialog.qml
             qml/AboutDialog.qml
             qml/Main.qml

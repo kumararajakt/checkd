@@ -87,5 +87,57 @@ ScrollView {
                 }
             }
         }
+
+        Label {
+            visible: SyncManager.available
+            text: qsTr("Google Sync")
+            font.pixelSize: Theme.headingFontSize
+            font.bold: true
+            color: Theme.textColor
+        }
+
+        Frame {
+            visible: SyncManager.available
+            Layout.fillWidth: true
+            padding: Theme.largeSpacing
+
+            RowLayout {
+                width: parent.width
+                spacing: Theme.mediumSpacing
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.tinySpacing
+
+                    Label {
+                        text: qsTr("Google Calendar Sync")
+                        font.pixelSize: Theme.bodyFontSize
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: SyncManager.signedIn
+                              ? (SyncManager.accountEmail !== "" ? SyncManager.accountEmail : qsTr("Connected"))
+                              : qsTr("Sync your lists and tasks with Google Calendar")
+                        font.pixelSize: Theme.smallFontSize
+                        color: Theme.mutedTextColor
+                    }
+                }
+
+                Button {
+                    visible: !SyncManager.signedIn
+                    text: qsTr("Sign In")
+                    highlighted: true
+                    onClicked: SyncManager.signIn()
+                }
+
+                Button {
+                    visible: SyncManager.signedIn
+                    text: qsTr("Sign Out")
+                    onClicked: SyncManager.signOut()
+                }
+            }
+        }
     }
 }

@@ -97,15 +97,6 @@ Page {
             }
 
             ToolButton {
-                visible: SyncManager.available && SyncManager.signedIn
-                text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync")
-                enabled: !SyncManager.syncing
-                ToolTip.text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync with Google")
-                ToolTip.visible: hovered
-                onClicked: SyncManager.sync()
-            }
-
-            ToolButton {
                 icon.name: "go-previous"
                 display: AbstractButton.IconOnly
                 ToolTip.text: qsTr("Hide Sidebar")
