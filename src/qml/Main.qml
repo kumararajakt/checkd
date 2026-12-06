@@ -24,7 +24,10 @@ ApplicationWindow {
             Platform.MenuSeparator {}
             Platform.MenuItem { text: qsTr("Settings") }
             Platform.MenuSeparator {}
-            Platform.MenuItem { text: qsTr("Quit") }
+            Platform.MenuItem {
+                text: qsTr("Quit")
+                onTriggered: Qt.quit()
+            }
         }
 
         Platform.Menu {
@@ -45,8 +48,43 @@ ApplicationWindow {
         }
     }
 
-    Label {
-        anchors.centerIn: parent
-        text: qsTr("CheckD — Pure Qt QML UI")
+    SplitView {
+        id: splitView
+        anchors.fill: parent
+        orientation: Qt.Horizontal
+
+        Rectangle {
+            id: sidebarPane
+            SplitView.preferredWidth: 260
+            SplitView.minimumWidth: 200
+            SplitView.maximumWidth: 380
+            color: Theme.alternateBg
+
+            EmptyState {
+                anchors.fill: parent
+                text: qsTr("Lists")
+                explanation: qsTr("Sidebar coming in Phase 3")
+            }
+
+            Rectangle {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1
+                color: Theme.borderColor
+            }
+        }
+
+        Rectangle {
+            id: contentPane
+            SplitView.fillWidth: true
+            color: Theme.baseBg
+
+            EmptyState {
+                anchors.fill: parent
+                text: qsTr("Tasks")
+                explanation: qsTr("Task list coming in Phase 4")
+            }
+        }
     }
 }

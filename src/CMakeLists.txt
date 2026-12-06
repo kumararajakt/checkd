@@ -106,27 +106,34 @@ elseif(CHECKD_UI STREQUAL "QT")
         qt_policy(SET QTP0004 NEW)
     endif()
 
-    qt_add_executable(checkd-qt
+    qt_add_executable(checkd
         main.cpp
     )
 
-    qt_add_qml_module(checkd-qt
+    set_source_files_properties(qml/Theme.qml PROPERTIES
+        QT_QML_SINGLETON_TYPE TRUE
+    )
+
+    qt_add_qml_module(checkd
         URI org.checkd.qt
         VERSION 1.0
         NO_IMPORT_SCAN
         QML_FILES
+            qml/Theme.qml
+            qml/EmptyState.qml
+            qml/ActionTextField.qml
             qml/Main.qml
     )
 
-    target_compile_options(checkd-qt
+    target_compile_options(checkd
         PRIVATE
         -fexceptions
     )
 
-    target_link_libraries(checkd-qt
+    target_link_libraries(checkd
         PRIVATE
         checkd_core
     )
 
-    install(TARGETS checkd-qt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS checkd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
