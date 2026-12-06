@@ -352,7 +352,7 @@ ItemDelegate {
             for (let i = 0; i < lists.length; ++i) {
                 const entry = lists[i];
                 const item = moveItemComp.createObject(moveMenu, {
-                    text: entry.label,
+                    text: entry.name,
                     targetId: entry.id
                 });
                 moveMenu.addItem(item);

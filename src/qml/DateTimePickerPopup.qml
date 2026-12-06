@@ -58,7 +58,8 @@ Dialog {
     dim: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     title: mode === "date" ? qsTr("Select Date") : qsTr("Select Time")
-    width: mode === "date" ? 300 : 250
+    width: 320
+    padding: Theme.largeSpacing
     standardButtons: mode === "time" ? (Dialog.Ok | Dialog.Cancel) : Dialog.Cancel
 
     onAccepted: {
