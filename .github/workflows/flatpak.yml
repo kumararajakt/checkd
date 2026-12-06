@@ -16,8 +16,19 @@ permissions:
 
 jobs:
   flatpak:
-    name: Build Flatpak Bundle
+    name: Build Flatpak Bundle (${{ matrix.ui }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ui: qt
+            manifest: com.kumar.checkd.yml
+            bundle: com.kumar.checkd.flatpak
+          - ui: kirigami
+            manifest: com.kumar.checkd.kirigami.yml
+            bundle: com.kumar.checkd-kirigami.flatpak
+
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
       options: --privileged
@@ -53,22 +64,22 @@ jobs:
       - name: Build Flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: com.kumar.checkd.flatpak
-          manifest-path: com.kumar.checkd.yml
+          bundle: ${{ matrix.bundle }}
+          manifest-path: ${{ matrix.manifest }}
           cache: true
 
       - name: Upload Flatpak Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: com.kumar.checkd.flatpak
-          path: com.kumar.checkd.flatpak
+          name: ${{ matrix.bundle }}
+          path: ${{ matrix.bundle }}
           if-no-files-found: error
 
       - name: Upload Flatpak to Release
         if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag_name != '')
         uses: softprops/action-gh-release@v2
         with:
-          files: com.kumar.checkd.flatpak
+          files: ${{ matrix.bundle }}
           tag_name: ${{ inputs.tag_name || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

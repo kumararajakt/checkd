@@ -29,6 +29,7 @@ modules:
     buildsystem: cmake-ninja
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      - -DCHECKD_UI=QT
       - -DBUILD_TESTING=OFF
     sources:
       - type: dir

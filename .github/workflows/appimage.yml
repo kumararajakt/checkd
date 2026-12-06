@@ -16,8 +16,21 @@ permissions:
 
 jobs:
   appimage:
-    name: Build AppImage
+    name: Build AppImage (${{ matrix.ui }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ui: qt
+            checkd_ui: QT
+            qml_dir: src/qml
+            artifact_name: CheckD-x86_64.AppImage
+          - ui: kirigami
+            checkd_ui: KIRIGAMI
+            qml_dir: src/kirigami
+            artifact_name: CheckD-Kirigami-x86_64.AppImage
+
     container:
       image: fedora:41
       options: --privileged
@@ -46,32 +59,11 @@ jobs:
       - name: Install build dependencies
         run: |
           dnf update -y
-          dnf install -y \
-            git \
-            cmake \
-            ninja-build \
-            gcc-c++ \
-            extra-cmake-modules \
-            qt6-qtbase-devel \
-            qt6-qtdeclarative-devel \
-            qt6-qtsvg-devel \
-            qt6-qtwayland-devel \
-            qt6-qtwayland \
-            kf6-kirigami-devel \
-            kf6-ki18n-devel \
-            kf6-kcoreaddons-devel \
-            kf6-qqc2-desktop-style \
-            kf6-kiconthemes-devel \
-            kf6-kstatusnotifieritem-devel \
-            kf6-knotifications-devel \
-            kf6-kirigami-addons-devel \
-            which \
-            file \
-            wget \
-            fuse \
-            fuse-libs \
-            zlib-devel \
-            libxcb-devel
+          PACKAGES="git cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qtwayland-devel qt6-qtwayland which file wget fuse fuse-libs zlib-devel libxcb-devel"
+          if [ "${{ matrix.ui }}" = "kirigami" ]; then
+            PACKAGES="$PACKAGES extra-cmake-modules kf6-kirigami-devel kf6-ki18n-devel kf6-kcoreaddons-devel kf6-qqc2-desktop-style kf6-kiconthemes-devel kf6-kstatusnotifieritem-devel kf6-knotifications-devel kf6-kirigami-addons-devel"
+          fi
+          dnf install -y $PACKAGES
 
       - name: Configure Qt tools symlinks
         run: |
@@ -83,11 +75,13 @@ jobs:
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCHECKD_UI=${{ matrix.checkd_ui }} \
             -DBUILD_TESTING=OFF
-          cmake --build build
+          cmake --build build --parallel
           DESTDIR="$PWD/AppDir" cmake --install build
 
       - name: Prepare Kirigami & KDE QML Plugins
+        if: matrix.ui == 'kirigami'
         run: |
           mkdir -p AppDir/usr/lib64/qt6/qml/org/kde
           for mod in kirigami kirigamiaddons qqc2desktopstyle breeze desktop coreaddons i18n iconthemes; do
@@ -124,8 +118,8 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: 1
           NO_STRIP: 1
           DEPLOY_PLATFORM_THEMES: 1
-          QML_SOURCES_PATHS: ${{ github.workspace }}/src/qml
-          EXTRA_QT_MODULES: "core;gui;quick;widgets;sql;svg;quickcontrols2;network"
+          QML_SOURCES_PATHS: ${{ github.workspace }}/${{ matrix.qml_dir }}
+          EXTRA_QT_MODULES: "core;gui;quick;widgets;sql;svg;quickcontrols2;network;dbus"
         run: |
           PLUGINS="libqoffscreen.so"
           for p in libqwayland.so libqwayland-generic.so libqwayland-egl.so; do
@@ -145,9 +139,11 @@ jobs:
           export QML_IMPORT_PATH="${HERE}/usr/qml:${HERE}/usr/lib/qt6/qml:${HERE}/usr/lib64/qt6/qml:${QML_IMPORT_PATH:-}"
           export QML2_IMPORT_PATH="${HERE}/usr/qml:${HERE}/usr/lib/qt6/qml:${HERE}/usr/lib64/qt6/qml:${QML2_IMPORT_PATH:-}"
           export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-          export QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-org.kde.desktop}"
-          exec "${HERE}/usr/bin/checkd" "$@"
           EOF
+          if [ "${{ matrix.ui }}" = "kirigami" ]; then
+            echo 'export QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-org.kde.desktop}"' >> AppRun
+          fi
+          echo 'exec "${HERE}/usr/bin/checkd" "$@"' >> AppRun
           chmod +x AppRun
 
           linuxdeploy \
@@ -160,20 +156,20 @@ jobs:
             --output appimage
 
           mkdir -p dist
-          mv *.AppImage dist/CheckD-x86_64.AppImage
+          mv *.AppImage "dist/${{ matrix.artifact_name }}"
 
       - name: Upload AppImage Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CheckD-x86_64.AppImage
-          path: dist/CheckD-x86_64.AppImage
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.artifact_name }}
           if-no-files-found: error
 
       - name: Upload AppImage to Release
         if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag_name != '')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/CheckD-x86_64.AppImage
+          files: dist/${{ matrix.artifact_name }}
           tag_name: ${{ inputs.tag_name || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
