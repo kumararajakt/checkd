@@ -24,14 +24,14 @@ Page {
 
     onShowAddTaskChanged: {
         if (root.showAddTask) {
-            newTaskField.forceActiveFocus();
+            addTaskField.forceActiveFocus();
         }
     }
 
     function focusNewTask() {
         if (root.listsCount > 0 && root.selectedListIndex >= 0) {
             root.showAddTask = true;
-            newTaskField.forceActiveFocus();
+            addTaskField.forceActiveFocus();
         }
     }
 
@@ -199,7 +199,7 @@ Page {
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 1
+                Layout.preferredHeight: 1
                 color: Theme.borderColor
             }
 
