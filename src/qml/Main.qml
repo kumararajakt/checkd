@@ -7,6 +7,7 @@ import org.checkd.qt
 
 ApplicationWindow {
     id: root
+    required property var systemTray
 
     width: 1040
     height: 720
@@ -106,5 +107,15 @@ ApplicationWindow {
         parent: Overlay.overlay
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.round((parent.height - height) / 2) : 0
+    }
+
+    Connections {
+        target: root.systemTray
+        function onOpenSettingsRequested() {
+            root.show();
+            root.raise();
+            root.requestActivate();
+            settingsDialog.open();
+        }
     }
 }

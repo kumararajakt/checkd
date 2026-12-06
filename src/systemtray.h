@@ -6,7 +6,12 @@
 
 class QQuickWindow;
 class QQmlEngine;
+#ifdef CHECKD_UI_KIRIGAMI
 class KStatusNotifierItem;
+#else
+class QSystemTrayIcon;
+class QMenu;
+#endif
 class QAction;
 
 class SystemTray : public QObject
@@ -40,7 +45,12 @@ private:
 
     QPointer<QQuickWindow> m_window;
     QPointer<QQmlEngine> m_engine;
+#ifdef CHECKD_UI_KIRIGAMI
     KStatusNotifierItem *m_trayItem = nullptr;
+#else
+    QSystemTrayIcon *m_trayIcon = nullptr;
+    QMenu *m_trayMenu = nullptr;
+#endif
     QAction *m_toggleAction = nullptr;
     bool m_isQuitting = false;
 };

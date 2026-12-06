@@ -13,13 +13,13 @@
 #include <KLocalizedContext>
 #include <KLocalizedString>
 #include "notificationmanager.h"
-#include "systemtray.h"
 #endif
 
 #include "appsettings.h"
 #include "databasemanager.h"
 #include "sidebarlistmodel.h"
 #include "syncmanager.h"
+#include "systemtray.h"
 #include "taskfilterproxymodel.h"
 #include "tasklistmodel.h"
 
@@ -43,9 +43,9 @@ int main(int argc, char *argv[])
     QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("com.kumar.checkd"), QIcon::fromTheme(QStringLiteral("checkd"))));
 
     DatabaseManager::instance().initialize();
+    app.setQuitOnLastWindowClosed(false);
 
 #ifdef CHECKD_UI_KIRIGAMI
-    app.setQuitOnLastWindowClosed(false);
     QApplication::setStyle(QStringLiteral("breeze"));
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
@@ -66,12 +66,13 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
 
-#ifdef CHECKD_UI_KIRIGAMI
     SystemTray systemTray(nullptr, &app);
     systemTray.setQmlEngine(&engine);
     engine.setInitialProperties({
         {QStringLiteral("systemTray"), QVariant::fromValue(&systemTray)}
     });
+
+#ifdef CHECKD_UI_KIRIGAMI
     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
 #endif
 
@@ -84,10 +85,10 @@ int main(int argc, char *argv[])
         return -1;
     }
 
-#ifdef CHECKD_UI_KIRIGAMI
     QQuickWindow *mainWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     systemTray.setAssociatedWindow(mainWindow);
 
+#ifdef CHECKD_UI_KIRIGAMI
     NotificationManager::instance().setAssociatedWindow(mainWindow);
     engine.rootContext()->setContextProperty(QStringLiteral("notificationManager"), &NotificationManager::instance());
     NotificationManager::instance().resetNotifications();

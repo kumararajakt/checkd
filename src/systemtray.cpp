@@ -8,8 +8,13 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QTimer>
+
+#ifdef CHECKD_UI_KIRIGAMI
 #include <KLocalizedString>
 #include <KStatusNotifierItem>
+#else
+#include <QSystemTrayIcon>
+#endif
 
 #if defined(Q_OS_LINUX)
 #include <malloc.h>
@@ -25,7 +30,12 @@ SystemTray::SystemTray(QQuickWindow *window, QObject *parent)
     }
 }
 
-SystemTray::~SystemTray() = default;
+SystemTray::~SystemTray()
+{
+#ifndef CHECKD_UI_KIRIGAMI
+    delete m_trayMenu;
+#endif
+}
 
 void SystemTray::setAssociatedWindow(QQuickWindow *window)
 {
@@ -41,19 +51,21 @@ void SystemTray::setAssociatedWindow(QQuickWindow *window)
 
     if (m_window) {
         m_window->installEventFilter(this);
+#ifdef CHECKD_UI_KIRIGAMI
         if (m_trayItem) {
             m_trayItem->setAssociatedWindow(m_window);
         }
+#endif
         connect(m_window, &QWindow::visibleChanged, this, [this](bool visible) {
             if (m_toggleAction) {
-                m_toggleAction->setText(visible ? i18n("Hide CheckD") : i18n("Open CheckD"));
+                m_toggleAction->setText(visible ? tr("Hide CheckD") : tr("Open CheckD"));
             }
             if (!visible) {
                 QTimer::singleShot(150, this, &SystemTray::trimMemory);
             }
         });
         if (m_toggleAction) {
-            m_toggleAction->setText(m_window->isVisible() ? i18n("Hide CheckD") : i18n("Open CheckD"));
+            m_toggleAction->setText(m_window->isVisible() ? tr("Hide CheckD") : tr("Open CheckD"));
         }
     }
 }
@@ -65,15 +77,6 @@ void SystemTray::setQmlEngine(QQmlEngine *engine)
 
 void SystemTray::setupTray()
 {
-    m_trayItem = new KStatusNotifierItem(QStringLiteral("com.kumar.checkd"), this);
-    m_trayItem->setCategory(KStatusNotifierItem::ApplicationStatus);
-    m_trayItem->setStatus(KStatusNotifierItem::Active);
-    m_trayItem->setTitle(QStringLiteral("CheckD"));
-    m_trayItem->setToolTipTitle(QStringLiteral("CheckD"));
-    m_trayItem->setToolTipSubTitle(i18n("Task & Todo Manager"));
-
-    // Prefer com.kumar.checkd icon (matches Flatpak App ID and host desktop integration),
-    // falling back to checkd, and standard theme icons
     const QString iconName = QIcon::hasThemeIcon(QStringLiteral("com.kumar.checkd"))
         ? QStringLiteral("com.kumar.checkd")
         : (QIcon::hasThemeIcon(QStringLiteral("checkd"))
@@ -82,10 +85,17 @@ void SystemTray::setupTray()
                 ? QStringLiteral("checkbox")
                 : QStringLiteral("view-list-symbolic")));
 
+#ifdef CHECKD_UI_KIRIGAMI
+    m_trayItem = new KStatusNotifierItem(QStringLiteral("com.kumar.checkd"), this);
+    m_trayItem->setCategory(KStatusNotifierItem::ApplicationStatus);
+    m_trayItem->setStatus(KStatusNotifierItem::Active);
+    m_trayItem->setTitle(QStringLiteral("CheckD"));
+    m_trayItem->setToolTipTitle(QStringLiteral("CheckD"));
+    m_trayItem->setToolTipSubTitle(i18n("Task & Todo Manager"));
+
     m_trayItem->setIconByName(iconName);
     m_trayItem->setToolTipIconByName(iconName);
 
-    // Configure context menu
     QMenu *menu = m_trayItem->contextMenu();
     if (menu) {
         m_toggleAction = new QAction(i18n("Open CheckD"), this);
@@ -110,6 +120,44 @@ void SystemTray::setupTray()
     }
 
     connect(m_trayItem, &KStatusNotifierItem::quitRequested, this, &SystemTray::onQuitRequested);
+#else
+    m_trayIcon = new QSystemTrayIcon(this);
+    QIcon trayIcon = QIcon::fromTheme(iconName);
+    if (trayIcon.isNull()) {
+        trayIcon = QApplication::windowIcon();
+    }
+    m_trayIcon->setIcon(trayIcon);
+    m_trayIcon->setToolTip(tr("CheckD — Task & Todo Manager"));
+
+    m_trayMenu = new QMenu();
+    m_toggleAction = new QAction(tr("Open CheckD"), this);
+    m_toggleAction->setIcon(QIcon::fromTheme(QStringLiteral("window-duplicate")));
+    connect(m_toggleAction, &QAction::triggered, this, &SystemTray::toggleWindow);
+
+    auto *settingsAction = new QAction(tr("Settings…"), this);
+    settingsAction->setIcon(QIcon::fromTheme(QStringLiteral("settings-configure")));
+    connect(settingsAction, &QAction::triggered, this, [this]() {
+        showWindow();
+        Q_EMIT openSettingsRequested();
+    });
+
+    auto *quitAction = new QAction(tr("Quit"), this);
+    quitAction->setIcon(QIcon::fromTheme(QStringLiteral("application-exit")));
+    connect(quitAction, &QAction::triggered, this, &SystemTray::onQuitRequested);
+
+    m_trayMenu->addAction(m_toggleAction);
+    m_trayMenu->addAction(settingsAction);
+    m_trayMenu->addSeparator();
+    m_trayMenu->addAction(quitAction);
+
+    m_trayIcon->setContextMenu(m_trayMenu);
+    connect(m_trayIcon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::MiddleClick) {
+            toggleWindow();
+        }
+    });
+    m_trayIcon->show();
+#endif
 }
 
 void SystemTray::toggleWindow()
@@ -127,9 +175,12 @@ void SystemTray::toggleWindow()
 
 void SystemTray::hideWindow()
 {
+#ifdef CHECKD_UI_KIRIGAMI
     if (m_trayItem) {
         m_trayItem->hideAssociatedWindow();
-    } else if (m_window) {
+    } else
+#endif
+    if (m_window) {
         m_window->hide();
     }
 }
@@ -153,9 +204,12 @@ void SystemTray::trimMemory()
 
 void SystemTray::showWindow()
 {
+#ifdef CHECKD_UI_KIRIGAMI
     if (m_trayItem) {
         m_trayItem->activate();
-    } else if (m_window) {
+    } else
+#endif
+    if (m_window) {
         m_window->show();
         m_window->raise();
         m_window->requestActivate();
@@ -164,9 +218,15 @@ void SystemTray::showWindow()
 
 void SystemTray::showNotification(const QString &title, const QString &message)
 {
+#ifdef CHECKD_UI_KIRIGAMI
     if (m_trayItem) {
         m_trayItem->showMessage(title, message, m_trayItem->iconName(), 5000);
     }
+#else
+    if (m_trayIcon) {
+        m_trayIcon->showMessage(title, message, QSystemTrayIcon::Information, 5000);
+    }
+#endif
 }
 
 void SystemTray::onQuitRequested()

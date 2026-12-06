@@ -7,6 +7,8 @@ add_library(checkd_core STATIC
     tasklistmodel.h
     taskfilterproxymodel.cpp
     taskfilterproxymodel.h
+    systemtray.cpp
+    systemtray.h
     appsettings.cpp
     appsettings.h
     googleauth.cpp
@@ -39,8 +41,6 @@ target_link_libraries(checkd_core PUBLIC
 
 if(CHECKD_UI STREQUAL "KIRIGAMI")
     target_sources(checkd_core PRIVATE
-        systemtray.cpp
-        systemtray.h
         notificationmanager.cpp
         notificationmanager.h
     )
