@@ -89,6 +89,7 @@ jobs:
           makedepends=('cmake' 'ninja' 'git')
           provides=('checkd')
           conflicts=('checkd' 'checkd-kirigami')
+          options=('!debug')
 
           build() {
             cmake -B build -S "\${srcdir}/checkd" -G Ninja \\
@@ -107,7 +108,7 @@ jobs:
 
           su - builder -c "cd /pkgbuild && makepkg -f --noconfirm --noextract"
           mkdir -p dist
-          cp /pkgbuild/*.pkg.tar.zst "dist/${{ matrix.artifact_name }}"
+          cp "/pkgbuild/${{ matrix.pkg_name }}-${PKGVER}-1-x86_64.pkg.tar.zst" "dist/${{ matrix.artifact_name }}"
 
       - name: Upload Arch Package Artifact
         uses: actions/upload-artifact@v4
