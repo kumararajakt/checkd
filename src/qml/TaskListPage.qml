@@ -1,0 +1,248 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import org.checkd.qt
+
+Page {
+    id: root
+
+    property int selectedListIndex: -1
+    property int listsCount: 0
+    property var selectedList: null
+    property bool showAddTask: false
+    property bool completedExpanded: false
+    property string expandedTaskId: ""
+
+    signal createListRequested()
+
+    onSelectedListIndexChanged: {
+        root.completedExpanded = false;
+        root.expandedTaskId = "";
+    }
+
+    onShowAddTaskChanged: {
+        if (root.showAddTask) {
+            newTaskField.forceActiveFocus();
+        }
+    }
+
+    function focusNewTask() {
+        if (root.listsCount > 0 && root.selectedListIndex >= 0) {
+            root.showAddTask = true;
+            newTaskField.forceActiveFocus();
+        }
+    }
+
+    background: Rectangle {
+        color: Theme.baseBg
+    }
+
+    header: ToolBar {
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.largeSpacing
+            anchors.rightMargin: Theme.mediumSpacing
+            spacing: Theme.mediumSpacing
+
+            Rectangle {
+                visible: root.selectedList !== null
+                implicitWidth: 10
+                implicitHeight: 10
+                radius: 3
+                color: (root.selectedList && root.selectedList.modelColor) ? root.selectedList.modelColor : "#3b82f6"
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: root.selectedList ? root.selectedList.label : qsTr("CheckD")
+                font.pixelSize: Theme.headingFontSize
+                font.bold: true
+                elide: Text.ElideRight
+            }
+
+            ToolButton {
+                text: qsTr("+ Add Task")
+                enabled: root.listsCount > 0 && root.selectedListIndex >= 0
+                checkable: true
+                checked: root.showAddTask
+                onClicked: root.showAddTask = checked
+            }
+        }
+    }
+
+    // ── Empty States ──────────────────────────────────────────────────────────
+    EmptyState {
+        anchors.fill: parent
+        visible: root.listsCount === 0
+        text: qsTr("Create a new list")
+        explanation: qsTr("Get started by adding your first list in the sidebar.")
+        actionText: qsTr("Create a new list")
+        onActionTriggered: root.createListRequested()
+    }
+
+    EmptyState {
+        anchors.fill: parent
+        visible: root.listsCount > 0 && root.selectedListIndex < 0
+        text: qsTr("Select a list")
+        explanation: qsTr("Choose a list from the sidebar to view its tasks.")
+    }
+
+    // ── Models ────────────────────────────────────────────────────────────────
+    TaskListModel {
+        id: taskModel
+        listId: root.selectedList ? root.selectedList.id : ""
+    }
+
+    TaskFilterProxyModel {
+        id: activeTasksModel
+        sourceTaskListModel: taskModel
+        filterCompleted: false
+    }
+
+    TaskFilterProxyModel {
+        id: completedTasksModel
+        sourceTaskListModel: taskModel
+        filterCompleted: true
+    }
+
+    // ── Main Content ──────────────────────────────────────────────────────────
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+        visible: root.listsCount > 0 && root.selectedListIndex >= 0
+
+        // Collapsible Add Task Bar
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.showAddTask
+            implicitHeight: visible ? addTaskField.implicitHeight + Theme.mediumSpacing * 2 : 0
+            color: Theme.alternateBg
+
+            ActionTextField {
+                id: addTaskField
+                anchors.fill: parent
+                anchors.margins: Theme.mediumSpacing
+                placeholderText: qsTr("New task…")
+                showSubmitButton: true
+
+                onCleared: {
+                    root.showAddTask = false;
+                }
+
+                onAccepted: text => {
+                    const trimmed = text.trim();
+                    if (trimmed.length > 0) {
+                        taskModel.addTask(trimmed);
+                        addTaskField.clear();
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.borderColor
+            }
+        }
+
+        // Active Tasks
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            ListView {
+                id: activeTaskList
+                anchors.fill: parent
+                clip: true
+                model: activeTasksModel
+
+                delegate: TaskItemDelegate {
+                    expanded: taskId === root.expandedTaskId
+                    onToggleExpandedRequested: id => {
+                        root.expandedTaskId = (root.expandedTaskId === id) ? "" : id;
+                    }
+                }
+
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    running: taskModel.busy
+                    visible: running
+                }
+
+                EmptyState {
+                    anchors.fill: parent
+                    visible: taskModel.count === 0 && !taskModel.busy
+                    text: qsTr("No tasks")
+                    explanation: qsTr("Add your first task to this list.")
+                    actionText: qsTr("Add Task")
+                    onActionTriggered: root.focusNewTask()
+                }
+
+                EmptyState {
+                    anchors.fill: parent
+                    visible: taskModel.count > 0 && activeTasksModel.count === 0 && !taskModel.busy
+                    text: qsTr("All tasks completed")
+                    explanation: qsTr("Completed tasks are shown below.")
+                }
+            }
+        }
+
+        // Completed Tasks Section
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
+            visible: completedTasksModel.count > 0
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.borderColor
+            }
+
+            ItemDelegate {
+                Layout.fillWidth: true
+                leftPadding: Theme.largeSpacing
+                rightPadding: Theme.largeSpacing
+                topPadding: Theme.smallSpacing
+                bottomPadding: Theme.smallSpacing
+
+                contentItem: RowLayout {
+                    spacing: Theme.smallSpacing
+
+                    Label {
+                        text: root.completedExpanded ? "▾" : "▸"
+                        color: Theme.mutedTextColor
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Completed (%1)").arg(completedTasksModel.count)
+                        font.bold: true
+                        color: Theme.mutedTextColor
+                    }
+                }
+
+                onClicked: root.completedExpanded = !root.completedExpanded
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                visible: root.completedExpanded
+                clip: true
+                Layout.preferredHeight: root.completedExpanded ? Math.min(220, Math.max(contentHeight, 1)) : 0
+                model: completedTasksModel
+
+                delegate: TaskItemDelegate {
+                    expanded: taskId === root.expandedTaskId
+                    onToggleExpandedRequested: id => {
+                        root.expandedTaskId = (root.expandedTaskId === id) ? "" : id;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -23,7 +23,10 @@ ApplicationWindow {
                 text: qsTr("New List")
                 onTriggered: sidebar.focusNewList()
             }
-            Platform.MenuItem { text: qsTr("New Task") }
+            Platform.MenuItem {
+                text: qsTr("New Task")
+                onTriggered: taskPage.focusNewTask()
+            }
             Platform.MenuSeparator {}
             Platform.MenuItem { text: qsTr("Settings") }
             Platform.MenuSeparator {}
@@ -41,8 +44,14 @@ ApplicationWindow {
 
         Platform.Menu {
             title: qsTr("&View")
-            Platform.MenuItem { text: qsTr("Show Sidebar") }
-            Platform.MenuItem { text: qsTr("Show Completed Tasks") }
+            Platform.MenuItem {
+                text: qsTr("Show Sidebar")
+                onTriggered: sidebarPane.visible = !sidebarPane.visible
+            }
+            Platform.MenuItem {
+                text: qsTr("Show Completed Tasks")
+                onTriggered: taskPage.completedExpanded = !taskPage.completedExpanded
+            }
         }
 
         Platform.Menu {
@@ -57,6 +66,7 @@ ApplicationWindow {
         orientation: Qt.Horizontal
 
         Item {
+            id: sidebarPane
             SplitView.preferredWidth: 260
             SplitView.minimumWidth: 200
             SplitView.maximumWidth: 380
@@ -75,18 +85,14 @@ ApplicationWindow {
             }
         }
 
-        Rectangle {
-            id: contentPane
+        TaskListPage {
+            id: taskPage
             SplitView.fillWidth: true
-            color: Theme.baseBg
+            selectedListIndex: sidebar.currentIndex
+            listsCount: sidebar.count
+            selectedList: sidebar.currentItem
 
-            EmptyState {
-                anchors.fill: parent
-                text: sidebar.currentItem ? sidebar.currentItem.label : qsTr("Tasks")
-                explanation: sidebar.currentItem
-                             ? qsTr("Task list for \"%1\" coming in Phase 4").arg(sidebar.currentItem.label)
-                             : qsTr("Select or create a list in the sidebar")
-            }
+            onCreateListRequested: sidebar.focusNewList()
         }
     }
 }

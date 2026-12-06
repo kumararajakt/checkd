@@ -125,6 +125,10 @@ elseif(CHECKD_UI STREQUAL "QT")
             qml/ColorPickerPopup.qml
             qml/SidebarListDelegate.qml
             qml/SidebarView.qml
+            qml/DateTimePickerPopup.qml
+            qml/RepeatDialog.qml
+            qml/TaskItemDelegate.qml
+            qml/TaskListPage.qml
             qml/Main.qml
     )
 

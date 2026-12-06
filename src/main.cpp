@@ -52,9 +52,6 @@ int main(int argc, char *argv[])
     }
     constexpr const char *qmlModuleUri = "org.checkd";
 #else
-    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
-        QQuickStyle::setStyle(QStringLiteral("Fusion"));
-    }
     constexpr const char *qmlModuleUri = "org.checkd.qt";
 #endif
 
