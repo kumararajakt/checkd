@@ -59,7 +59,10 @@ ApplicationWindow {
 
         Platform.Menu {
             title: qsTr("&Help")
-            Platform.MenuItem { text: qsTr("About CheckD") }
+            Platform.MenuItem {
+                text: qsTr("About CheckD")
+                onTriggered: aboutDialog.open()
+            }
         }
     }
 
@@ -104,6 +107,13 @@ ApplicationWindow {
 
     SettingsDialog {
         id: settingsDialog
+        parent: Overlay.overlay
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        y: parent ? Math.round((parent.height - height) / 2) : 0
+    }
+
+    AboutDialog {
+        id: aboutDialog
         parent: Overlay.overlay
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.round((parent.height - height) / 2) : 0

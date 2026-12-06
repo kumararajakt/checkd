@@ -132,7 +132,15 @@ elseif(CHECKD_UI STREQUAL "QT")
             qml/GeneralSettingsTab.qml
             qml/GoogleSyncTab.qml
             qml/SettingsDialog.qml
+            qml/AboutDialog.qml
             qml/Main.qml
+    )
+
+    qt_add_resources(checkd "checkd_icons"
+        PREFIX "/icons"
+        BASE "${CMAKE_SOURCE_DIR}/icons/128x128/apps"
+        FILES
+            "${CMAKE_SOURCE_DIR}/icons/128x128/apps/com.kumar.checkd.png"
     )
 
     target_compile_options(checkd
