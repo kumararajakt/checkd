@@ -28,7 +28,10 @@ ApplicationWindow {
                 onTriggered: taskPage.focusNewTask()
             }
             Platform.MenuSeparator {}
-            Platform.MenuItem { text: qsTr("Settings") }
+            Platform.MenuItem {
+                text: qsTr("Settings")
+                onTriggered: settingsDialog.open()
+            }
             Platform.MenuSeparator {}
             Platform.MenuItem {
                 text: qsTr("Quit")
@@ -94,5 +97,12 @@ ApplicationWindow {
 
             onCreateListRequested: sidebar.focusNewList()
         }
+    }
+
+    SettingsDialog {
+        id: settingsDialog
+        parent: Overlay.overlay
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        y: parent ? Math.round((parent.height - height) / 2) : 0
     }
 }
