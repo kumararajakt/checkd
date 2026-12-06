@@ -122,6 +122,9 @@ elseif(CHECKD_UI STREQUAL "QT")
             qml/Theme.qml
             qml/EmptyState.qml
             qml/ActionTextField.qml
+            qml/ColorPickerPopup.qml
+            qml/SidebarListDelegate.qml
+            qml/SidebarView.qml
             qml/Main.qml
     )
 

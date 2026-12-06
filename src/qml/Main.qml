@@ -19,7 +19,10 @@ ApplicationWindow {
     Platform.MenuBar {
         Platform.Menu {
             title: qsTr("&File")
-            Platform.MenuItem { text: qsTr("New List") }
+            Platform.MenuItem {
+                text: qsTr("New List")
+                onTriggered: sidebar.focusNewList()
+            }
             Platform.MenuItem { text: qsTr("New Task") }
             Platform.MenuSeparator {}
             Platform.MenuItem { text: qsTr("Settings") }
@@ -53,17 +56,14 @@ ApplicationWindow {
         anchors.fill: parent
         orientation: Qt.Horizontal
 
-        Rectangle {
-            id: sidebarPane
+        Item {
             SplitView.preferredWidth: 260
             SplitView.minimumWidth: 200
             SplitView.maximumWidth: 380
-            color: Theme.alternateBg
 
-            EmptyState {
+            SidebarView {
+                id: sidebar
                 anchors.fill: parent
-                text: qsTr("Lists")
-                explanation: qsTr("Sidebar coming in Phase 3")
             }
 
             Rectangle {
@@ -82,8 +82,10 @@ ApplicationWindow {
 
             EmptyState {
                 anchors.fill: parent
-                text: qsTr("Tasks")
-                explanation: qsTr("Task list coming in Phase 4")
+                text: sidebar.currentItem ? sidebar.currentItem.label : qsTr("Tasks")
+                explanation: sidebar.currentItem
+                             ? qsTr("Task list for \"%1\" coming in Phase 4").arg(sidebar.currentItem.label)
+                             : qsTr("Select or create a list in the sidebar")
             }
         }
     }
