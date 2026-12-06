@@ -97,6 +97,9 @@ ItemDelegate {
         color: taskItemDelegate.expanded
                ? Theme.alternateBg
                : (taskItemDelegate.hovered ? Theme.hoverBg : "transparent")
+        Behavior on color {
+            ColorAnimation { duration: Theme.shortDuration }
+        }
 
         Rectangle {
             anchors.left: parent.left
@@ -188,10 +191,14 @@ ItemDelegate {
             }
 
             ToolButton {
-                text: taskItemDelegate.expanded ? "▾" : "▸"
+                text: "▸"
                 flat: true
                 implicitWidth: 26
                 implicitHeight: 26
+                rotation: taskItemDelegate.expanded ? 90 : 0
+                Behavior on rotation {
+                    NumberAnimation { duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+                }
                 onClicked: taskItemDelegate.toggleExpandedRequested(taskItemDelegate.taskId)
             }
 
@@ -210,6 +217,10 @@ ItemDelegate {
         // ── Expanded Details ──────────────────────────────────────────────────
         ColumnLayout {
             visible: taskItemDelegate.expanded
+            opacity: taskItemDelegate.expanded ? 1.0 : 0.0
+            Behavior on opacity {
+                NumberAnimation { duration: Theme.shortDuration }
+            }
             Layout.fillWidth: true
             Layout.leftMargin: 36
             Layout.topMargin: Theme.smallSpacing

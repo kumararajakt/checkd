@@ -65,6 +65,16 @@ Page {
         clip: true
         currentIndex: -1
 
+        add: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.shortDuration }
+        }
+        remove: Transition {
+            NumberAnimation { property: "opacity"; to: 0; duration: Theme.shortDuration }
+        }
+        displaced: Transition {
+            NumberAnimation { properties: "y"; duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+        }
+
         onCurrentIndexChanged: {
             if (currentIndex >= 0 && currentIndex < navList.count && navList.model) {
                 const item = navList.model.get(currentIndex);

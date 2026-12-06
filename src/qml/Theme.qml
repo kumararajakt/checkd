@@ -27,6 +27,10 @@ QtObject {
     readonly property int bodyFontSize: 13
     readonly property int smallFontSize: 11
 
+    // Animation durations (ms)
+    readonly property int shortDuration: 150
+    readonly property int mediumDuration: 220
+
     // Semantic colors derived from SystemPalette
     readonly property color windowBg: palette.window
     readonly property color baseBg: palette.base

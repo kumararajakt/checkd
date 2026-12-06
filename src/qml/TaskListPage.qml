@@ -130,9 +130,18 @@ Page {
         // Collapsible Add Task Bar
         Rectangle {
             Layout.fillWidth: true
-            visible: root.showAddTask
-            implicitHeight: visible ? addTaskField.implicitHeight + Theme.mediumSpacing * 2 : 0
+            clip: true
+            visible: implicitHeight > 0
+            implicitHeight: root.showAddTask ? addTaskField.implicitHeight + Theme.mediumSpacing * 2 : 0
+            opacity: root.showAddTask ? 1.0 : 0.0
             color: Theme.alternateBg
+
+            Behavior on implicitHeight {
+                NumberAnimation { duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+            }
+            Behavior on opacity {
+                NumberAnimation { duration: Theme.shortDuration }
+            }
 
             ActionTextField {
                 id: addTaskField
@@ -173,6 +182,16 @@ Page {
                 anchors.fill: parent
                 clip: true
                 model: activeTasksModel
+
+                add: Transition {
+                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.shortDuration }
+                }
+                remove: Transition {
+                    NumberAnimation { property: "opacity"; to: 0; duration: Theme.shortDuration }
+                }
+                displaced: Transition {
+                    NumberAnimation { properties: "y"; duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+                }
 
                 delegate: TaskItemDelegate {
                     expanded: taskId === root.expandedTaskId
@@ -228,8 +247,12 @@ Page {
                     spacing: Theme.smallSpacing
 
                     Label {
-                        text: root.completedExpanded ? "▾" : "▸"
+                        text: "▸"
                         color: Theme.mutedTextColor
+                        rotation: root.completedExpanded ? 90 : 0
+                        Behavior on rotation {
+                            NumberAnimation { duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+                        }
                     }
 
                     Label {
@@ -245,10 +268,24 @@ Page {
 
             ListView {
                 Layout.fillWidth: true
-                visible: root.completedExpanded
+                visible: Layout.preferredHeight > 0
                 clip: true
                 Layout.preferredHeight: root.completedExpanded ? Math.min(220, Math.max(contentHeight, 1)) : 0
                 model: completedTasksModel
+
+                Behavior on Layout.preferredHeight {
+                    NumberAnimation { duration: Theme.mediumDuration; easing.type: Easing.OutCubic }
+                }
+
+                add: Transition {
+                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.shortDuration }
+                }
+                remove: Transition {
+                    NumberAnimation { property: "opacity"; to: 0; duration: Theme.shortDuration }
+                }
+                displaced: Transition {
+                    NumberAnimation { properties: "y"; duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+                }
 
                 delegate: TaskItemDelegate {
                     expanded: taskId === root.expandedTaskId

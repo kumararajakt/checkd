@@ -73,6 +73,9 @@ ItemDelegate {
         color: delegateItem.highlighted
                ? Theme.selectedBg
                : (delegateItem.hovered ? Theme.hoverBg : "transparent")
+        Behavior on color {
+            ColorAnimation { duration: Theme.shortDuration }
+        }
     }
 
     onClicked: {
