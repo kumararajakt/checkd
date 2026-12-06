@@ -52,6 +52,9 @@ int main(int argc, char *argv[])
     }
     constexpr const char *qmlModuleUri = "org.checkd";
 #else
+    if (QIcon::fallbackThemeName().isEmpty()) {
+        QIcon::setFallbackThemeName(QStringLiteral("breeze"));
+    }
     constexpr const char *qmlModuleUri = "org.checkd.qt";
 #endif
 

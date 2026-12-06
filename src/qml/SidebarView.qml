@@ -8,6 +8,8 @@ import org.checkd.qt
 Page {
     id: sidebarView
 
+    signal hideSidebarRequested()
+
     property int _updateTrigger: 0
     property bool _restored: false
     property alias count: navList.count
@@ -35,8 +37,7 @@ Page {
     }
 
     function focusNewList() {
-        sidebarHeader.showAddList = true;
-        addListField.forceActiveFocus();
+        addListDialog.openForNew();
     }
 
     Connections {
@@ -56,53 +57,6 @@ Page {
 
     background: Rectangle {
         color: Theme.alternateBg
-    }
-
-    header: ToolBar {
-        id: sidebarHeader
-        property bool showAddList: false
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: Theme.mediumSpacing
-            anchors.rightMargin: Theme.mediumSpacing
-            spacing: Theme.smallSpacing
-
-            ActionTextField {
-                id: addListField
-                visible: sidebarHeader.showAddList
-                Layout.fillWidth: true
-                placeholderText: qsTr("New List")
-                showSubmitButton: true
-
-                onVisibleChanged: {
-                    if (visible) {
-                        forceActiveFocus();
-                    }
-                }
-
-                onCleared: {
-                    sidebarHeader.showAddList = false;
-                }
-
-                onAccepted: text => {
-                    const trimmed = text.trim();
-                    if (trimmed.length > 0) {
-                        sidebarModel.addList(trimmed);
-                        addListField.clear();
-                        navList.currentIndex = navList.count - 1;
-                        sidebarHeader.showAddList = false;
-                    }
-                }
-            }
-
-            ToolButton {
-                visible: !sidebarHeader.showAddList
-                Layout.fillWidth: true
-                text: qsTr("+ Add List")
-                onClicked: sidebarView.focusNewList()
-            }
-        }
     }
 
     ListView {
@@ -130,23 +84,136 @@ Page {
     }
 
     footer: ToolBar {
-        visible: SyncManager.available && SyncManager.signedIn
-        height: visible ? implicitHeight : 0
-
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Theme.smallSpacing
-            anchors.rightMargin: Theme.smallSpacing
+            anchors.leftMargin: Theme.mediumSpacing
+            anchors.rightMargin: Theme.mediumSpacing
             spacing: Theme.smallSpacing
 
-            ToolButton {
+            Button {
                 Layout.fillWidth: true
-                text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync with Google")
+                text: qsTr("+ Add List")
+                onClicked: sidebarView.focusNewList()
+            }
+
+            ToolButton {
+                visible: SyncManager.available && SyncManager.signedIn
+                text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync")
                 enabled: !SyncManager.syncing
                 ToolTip.text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync with Google")
                 ToolTip.visible: hovered
                 onClicked: SyncManager.sync()
             }
+
+            ToolButton {
+                icon.name: "go-previous"
+                display: AbstractButton.IconOnly
+                ToolTip.text: qsTr("Hide Sidebar")
+                ToolTip.visible: hovered
+                onClicked: sidebarView.hideSidebarRequested()
+            }
+        }
+    }
+
+    Dialog {
+        id: addListDialog
+        parent: Overlay.overlay
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        y: parent ? Math.round((parent.height - height) / 2) : 0
+        width: 340
+        modal: true
+        focus: true
+        dim: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        title: qsTr("New List")
+        padding: Theme.largeSpacing
+
+        property string chosenColor: "#3b82f6"
+
+        function openForNew() {
+            newListNameField.text = "";
+            chosenColor = "#3b82f6";
+            open();
+            Qt.callLater(() => newListNameField.forceActiveFocus());
+        }
+
+        function submit() {
+            const trimmed = newListNameField.text.trim();
+            if (trimmed.length === 0) {
+                return;
+            }
+            sidebarModel.addList(trimmed, chosenColor);
+            navList.currentIndex = navList.count - 1;
+            close();
+        }
+
+        contentItem: ColumnLayout {
+            spacing: Theme.mediumSpacing
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.mediumSpacing
+
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: 6
+                    color: addListDialog.chosenColor
+                    border.color: Theme.borderColor
+                    border.width: 1
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            newListColorPopup.selectedColor = addListDialog.chosenColor;
+                            newListColorPopup.open();
+                        }
+                    }
+
+                    ToolTip.text: qsTr("Choose color")
+                    ToolTip.visible: colorHover.hovered
+                    HoverHandler { id: colorHover }
+                }
+
+                TextField {
+                    id: newListNameField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("List name")
+                    selectByMouse: true
+                    onAccepted: addListDialog.submit()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.smallSpacing
+                spacing: Theme.smallSpacing
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: addListDialog.close()
+                }
+
+                Button {
+                    text: qsTr("Add")
+                    highlighted: true
+                    enabled: newListNameField.text.trim().length > 0
+                    onClicked: addListDialog.submit()
+                }
+            }
+        }
+    }
+
+    ColorPickerPopup {
+        id: newListColorPopup
+        parent: Overlay.overlay
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        y: parent ? Math.round((parent.height - height) / 2) : 0
+        onColorPicked: newColor => {
+            addListDialog.chosenColor = newColor;
         }
     }
 }

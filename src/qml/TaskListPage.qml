@@ -14,8 +14,10 @@ Page {
     property bool showAddTask: false
     property bool completedExpanded: false
     property string expandedTaskId: ""
+    property bool sidebarVisible: true
 
     signal createListRequested()
+    signal showSidebarRequested()
 
     onSelectedListIndexChanged: {
         root.completedExpanded = false;
@@ -46,6 +48,15 @@ Page {
             anchors.rightMargin: Theme.mediumSpacing
             spacing: Theme.mediumSpacing
 
+            ToolButton {
+                visible: !root.sidebarVisible
+                icon.name: "go-next"
+                display: AbstractButton.IconOnly
+                ToolTip.text: qsTr("Show Sidebar")
+                ToolTip.visible: hovered
+                onClicked: root.showSidebarRequested()
+            }
+
             Rectangle {
                 visible: root.selectedList !== null
                 implicitWidth: 10
@@ -63,7 +74,10 @@ Page {
             }
 
             ToolButton {
-                text: qsTr("+ Add Task")
+                icon.name: "list-add-symbolic"
+                display: AbstractButton.IconOnly
+                ToolTip.text: qsTr("Add Task")
+                ToolTip.visible: hovered
                 enabled: root.listsCount > 0 && root.selectedListIndex >= 0
                 checkable: true
                 checked: root.showAddTask

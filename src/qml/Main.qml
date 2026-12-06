@@ -76,6 +76,7 @@ ApplicationWindow {
             SidebarView {
                 id: sidebar
                 anchors.fill: parent
+                onHideSidebarRequested: sidebarPane.visible = false
             }
 
             Rectangle {
@@ -93,8 +94,10 @@ ApplicationWindow {
             selectedListIndex: sidebar.currentIndex
             listsCount: sidebar.count
             selectedList: sidebar.currentItem
+            sidebarVisible: sidebarPane.visible
 
             onCreateListRequested: sidebar.focusNewList()
+            onShowSidebarRequested: sidebarPane.visible = true
         }
     }
 
