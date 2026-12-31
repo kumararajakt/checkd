@@ -1,6 +1,6 @@
 # Privacy Policy for CheckD
 
-**Last updated:** November 26, 2026
+**Last updated:** December 31, 2026
 
 CheckD ("the Application") is an open-source desktop task and todo manager developed by Kumar (`https://github.com/kumararajakt/checkd`). Your privacy is important to us. This Privacy Policy explains how CheckD handles your information.
 
@@ -13,7 +13,7 @@ CheckD can be used completely offline without any account. If you choose to enab
 
 ## 2. How Your Data Is Stored and Used
 
-- **Local Storage**: Your tasks, lists, preferences, and OAuth tokens are stored locally on your device in the Application's local database and configuration files.
+- **Local Storage**: Your tasks, lists, and preferences are stored locally on your device in the Application's local SQLite database and configuration files. When Google Sync is enabled, short-lived OAuth access tokens are kept in memory only, and long-lived refresh credentials are stored in your operating system's secret keyring (`org.freedesktop.secrets`, such as GNOME Keyring or KWallet).
 - **Direct Communication**: When Google Sync is enabled, CheckD communicates directly between your device and Google's official APIs (`oauth2.googleapis.com` and `www.googleapis.com/calendar/v3`).
 - **No Developer Servers or Third-Party Sharing**: CheckD does **not** operate any backend servers, analytics, telemetry, or tracking. The developer does not collect, access, store, sell, or share your personal data or Google user data with any third parties.
 

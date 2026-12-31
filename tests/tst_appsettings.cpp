@@ -5,6 +5,7 @@
 #include <QQmlEngine>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include "appsettings.h"
@@ -24,11 +25,21 @@ private Q_SLOTS:
     void cleanupTestCase();
 
 private:
+    QTemporaryDir m_configDir;
+    QByteArray m_prevXdgConfigHome;
+    bool m_hadPrevXdgConfigHome = false;
     QString m_autostartFile;
 };
 
 void TestAppSettings::initTestCase()
 {
+    QVERIFY(m_configDir.isValid());
+    m_hadPrevXdgConfigHome = qEnvironmentVariableIsSet("XDG_CONFIG_HOME");
+    if (m_hadPrevXdgConfigHome) {
+        m_prevXdgConfigHome = qgetenv("XDG_CONFIG_HOME");
+    }
+    qputenv("XDG_CONFIG_HOME", m_configDir.path().toUtf8());
+
     QCoreApplication::setOrganizationName(QStringLiteral("kumar_test"));
     QCoreApplication::setApplicationName(QStringLiteral("checkd_test"));
 
@@ -121,6 +132,11 @@ void TestAppSettings::cleanupTestCase()
 {
     if (QFile::exists(m_autostartFile)) {
         QFile::remove(m_autostartFile);
+    }
+    if (m_hadPrevXdgConfigHome) {
+        qputenv("XDG_CONFIG_HOME", m_prevXdgConfigHome);
+    } else {
+        qunsetenv("XDG_CONFIG_HOME");
     }
 }
 

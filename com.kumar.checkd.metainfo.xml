@@ -7,7 +7,7 @@
   <summary>Task and Todo Manager</summary>
   <description>
     <p>
-      CheckD is a fast, lightweight desktop task and todo manager built with Kirigami and Qt.
+      CheckD is a fast, lightweight, offline-first desktop task and todo manager built with Qt 6 and optional KDE Kirigami integration.
     </p>
   </description>
   <developer id="com.kumar">
@@ -21,8 +21,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.3.0" date="2026-11-28" />
-    <release version="0.2.0" date="2026-10-29" />
+    <release version="0.4.1" date="2026-12-30" />
+    <release version="0.4.0" date="2026-12-06" />
+    <release version="0.3.0" date="2026-11-29" />
+    <release version="0.2.0" date="2026-10-30" />
     <release version="0.1.0" date="2026-10-29" />
   </releases>
 </component>

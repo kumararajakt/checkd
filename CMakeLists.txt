@@ -63,7 +63,6 @@ else()
 endif()
 
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 
 # Read Google OAuth credentials from .env or environment if present
 if(EXISTS "${CMAKE_SOURCE_DIR}/.env")
@@ -101,11 +100,17 @@ if(GOOGLE_CLIENT_SECRET)
     add_compile_definitions(CHECKD_GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET}")
 endif()
 
+set(_checkd_build_testing "${BUILD_TESTING}")
+set(BUILD_TESTING OFF)
 add_subdirectory(3rdparty/AsyncSql)
+set(BUILD_TESTING "${_checkd_build_testing}")
 qt6_extract_metatypes(asyncsql)
 
 add_subdirectory(src)
-add_subdirectory(tests)
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 if(CHECKD_UI STREQUAL "KIRIGAMI")
     install(PROGRAMS com.kumar.checkd.desktop checkd.desktop DESTINATION ${KDE_INSTALL_APPDIR})
