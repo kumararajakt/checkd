@@ -598,12 +598,88 @@ void TaskListModel::setCompleted(int row, bool completed)
         return;
     }
 
-    const QString id = records_.at(row).value(QStringLiteral("id")).toString();
-    const QString listId = records_.at(row).value(QStringLiteral("list_id")).toString();
+    QSqlRecord rec = records_.at(row);
+    const QString id = rec.value(QStringLiteral("id")).toString();
+    const QString listId = rec.value(QStringLiteral("list_id")).toString();
+    const QString repeatJson = rec.value(QStringLiteral("repeat_json")).toString();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+
+    // Completing a repeating task advances it to its next occurrence instead of marking it completed.
+    if (completed && !repeatJson.trimmed().isEmpty()) {
+        const QString dueDate = rec.value(QStringLiteral("due_date")).toString();
+        const QString nextOcc = rec.value(QStringLiteral("next_occurrence")).toString();
+        const qint64 nextIdx = rec.value(QStringLiteral("occurrence_index")).toLongLong() + 1;
+
+        const QDate curDate = NotificationManager::resolveCurrentOccurrenceDate(repeatJson, nextOcc, dueDate);
+        const QString newNextOcc = NotificationManager::computeNextOccurrence(repeatJson, curDate);
+
+        QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
+        QJsonObject obj = doc.object();
+        obj[QStringLiteral("startDate")] = newNextOcc;
+        const QString updatedRepeatJson = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+
+        rec.setValue(QStringLiteral("due_date"), newNextOcc);
+        rec.setValue(QStringLiteral("next_occurrence"), newNextOcc);
+        rec.setValue(QStringLiteral("repeat_json"), updatedRepeatJson);
+        rec.setValue(QStringLiteral("occurrence_index"), nextIdx);
+        rec.setValue(QStringLiteral("notified_key"), QVariant());
+        rec.setValue(QStringLiteral("completed"), 0);
+        rec.setValue(QStringLiteral("updated_at"), now);
+        records_[row] = rec;
+        originalRecords_ = records_;
+
+        const QModelIndex idx = index(row, 0);
+        Q_EMIT dataChanged(idx, idx, {
+            DueDateRole,
+            NextOccurrenceRole,
+            RepeatJsonRole,
+            RepeatConfigRole,
+            OccurrenceIndexRole,
+            NotifiedKeyRole,
+            CompletedRole,
+            IsCompletedRole,
+            UpdatedAtRole
+        });
+
+        QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
+        request.setCustomOperation([id, listId, newNextOcc, updatedRepeatJson, nextIdx, now](QSqlDatabase db) {
+            QSqlQuery q(db);
+            q.prepare(QStringLiteral(
+                "UPDATE tasks SET due_date = ?, next_occurrence = ?, repeat_json = ?, "
+                "occurrence_index = ?, notified_key = NULL, completed = 0, updated_at = ? WHERE id = ?"
+            ));
+            q.addBindValue(newNextOcc);
+            q.addBindValue(newNextOcc);
+            q.addBindValue(updatedRepeatJson);
+            q.addBindValue(nextIdx);
+            q.addBindValue(now);
+            q.addBindValue(id);
+            if (!q.exec()) {
+                throw DatabaseException(q.lastError());
+            }
+
+            QSqlQuery sq(db);
+            sq.prepare(QStringLiteral(
+                "INSERT INTO sync_links (entity_type, entity_id, parent_id, dirty, deleted, updated_at) "
+                "VALUES ('task', ?, ?, 1, 0, ?) "
+                "ON CONFLICT(entity_type, entity_id) DO UPDATE SET "
+                "parent_id = excluded.parent_id, dirty = 1, deleted = 0, updated_at = excluded.updated_at"
+            ));
+            sq.addBindValue(id);
+            sq.addBindValue(listId);
+            sq.addBindValue(now);
+            if (!sq.exec()) {
+                throw DatabaseException(sq.lastError());
+            }
+            QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        });
+
+        Q_EMIT execute(request);
+        return;
+    }
+
     const int completedInt = completed ? 1 : 0;
 
-    QSqlRecord rec = records_.at(row);
     rec.setValue(QStringLiteral("completed"), completedInt);
     rec.setValue(QStringLiteral("updated_at"), now);
     records_[row] = rec;
@@ -654,6 +730,8 @@ void TaskListModel::setRepeat(int row, const QString &repeatRule, const QString 
 
     QSqlRecord rec = records_.at(row);
     rec.setValue(QStringLiteral("repeat_json"), repeatJson);
+    rec.setValue(QStringLiteral("next_occurrence"), QVariant());
+    rec.setValue(QStringLiteral("notified_key"), QVariant());
     rec.setValue(QStringLiteral("updated_at"), now);
     records_[row] = rec;
     originalRecords_ = records_;
@@ -818,14 +896,30 @@ bool TaskListModel::moveToList(int row, const QString &targetListId)
     endRemoveRows();
     Q_EMIT countChanged();
 
+    const QString sourceListId = m_listId;
     QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
-    request.setCustomOperation([id, targetListId, now](QSqlDatabase db) {
+    request.setCustomOperation([id, sourceListId, targetListId, now](QSqlDatabase db) {
         int newPos = 1;
         QSqlQuery pq(db);
         pq.prepare(QStringLiteral("SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE list_id = ?"));
         pq.addBindValue(targetListId);
         if (pq.exec() && pq.next()) {
             newPos = pq.value(0).toInt();
+        }
+
+        // Check if this task already has a remote event in the old calendar so we can
+        // delete the old remote event and recreate it in the destination calendar on sync.
+        QString oldRemoteId;
+        QString oldParentId = sourceListId;
+        QSqlQuery existingLink(db);
+        existingLink.prepare(QStringLiteral("SELECT parent_id, remote_id FROM sync_links WHERE entity_type = 'task' AND entity_id = ?"));
+        existingLink.addBindValue(id);
+        if (existingLink.exec() && existingLink.next()) {
+            const QString storedParent = existingLink.value(0).toString();
+            if (!storedParent.isEmpty()) {
+                oldParentId = storedParent;
+            }
+            oldRemoteId = existingLink.value(1).toString();
         }
 
         QSqlQuery q(db);
@@ -838,17 +932,35 @@ bool TaskListModel::moveToList(int row, const QString &targetListId)
             throw DatabaseException(q.lastError());
         }
 
+        if (!oldRemoteId.isEmpty() && oldParentId != targetListId) {
+            const QString tombstoneId = QStringLiteral("moved:%1:%2").arg(id, oldRemoteId);
+            QSqlQuery tomb(db);
+            tomb.prepare(QStringLiteral(
+                "INSERT INTO sync_links (entity_type, entity_id, parent_id, remote_id, dirty, deleted, updated_at) "
+                "VALUES ('task', ?, ?, ?, 1, 1, ?) "
+                "ON CONFLICT(entity_type, entity_id) DO UPDATE SET "
+                "parent_id = excluded.parent_id, remote_id = excluded.remote_id, "
+                "dirty = 1, deleted = 1, updated_at = excluded.updated_at"
+            ));
+            tomb.addBindValue(tombstoneId);
+            tomb.addBindValue(oldParentId);
+            tomb.addBindValue(oldRemoteId);
+            tomb.addBindValue(now);
+            if (!tomb.exec()) {
+                throw DatabaseException(tomb.lastError());
+            }
+        }
+
         QSqlQuery sq(db);
         sq.prepare(QStringLiteral(
-            "INSERT INTO sync_links (entity_type, entity_id, parent_id, dirty, deleted, updated_at) "
-            "VALUES ('task', ?, ?, 1, 0, ?) "
+            "INSERT INTO sync_links (entity_type, entity_id, parent_id, remote_id, dirty, deleted, updated_at) "
+            "VALUES ('task', ?, ?, NULL, 1, 0, ?) "
             "ON CONFLICT(entity_type, entity_id) DO UPDATE SET "
-            "parent_id = ?, dirty = 1, deleted = 0, updated_at = excluded.updated_at"
+            "parent_id = excluded.parent_id, remote_id = NULL, dirty = 1, deleted = 0, updated_at = excluded.updated_at"
         ));
         sq.addBindValue(id);
         sq.addBindValue(targetListId);
         sq.addBindValue(now);
-        sq.addBindValue(targetListId);
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }

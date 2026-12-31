@@ -102,6 +102,20 @@ private Q_SLOTS:
     }
 
     void testMarkTaskCompletedFromNotification() {
+        const QString dbPath = DatabaseManager::instance().databasePath();
+        const QString conn = QStringLiteral("test_notif_verify");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral(
+                "INSERT OR REPLACE INTO sync_links (entity_type, entity_id, parent_id, remote_id, dirty, deleted, updated_at, synced_at) "
+                "VALUES ('task', 'task-due', 'list1', 'remote_due_99', 0, 0, 1000, 1000)")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(conn);
+
         QSignalSpy spy(&NotificationManager::instance(), &NotificationManager::taskStateChanged);
 
         // Complete regular task
@@ -112,8 +126,6 @@ private Q_SLOTS:
         NotificationManager::instance().markTaskCompleted(QStringLiteral("task-rep"));
         QCOMPARE(spy.count(), 2);
 
-        const QString dbPath = DatabaseManager::instance().databasePath();
-        const QString conn = QStringLiteral("test_notif_verify");
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
             db.setDatabaseName(dbPath);
@@ -123,6 +135,13 @@ private Q_SLOTS:
             q.exec(QStringLiteral("SELECT completed FROM tasks WHERE id = 'task-due'"));
             QVERIFY(q.next());
             QCOMPARE(q.value(0).toInt(), 1);
+
+            // Verify remote_id in sync_links was preserved while marking dirty = 1
+            q.exec(QStringLiteral("SELECT remote_id, dirty, deleted FROM sync_links WHERE entity_type = 'task' AND entity_id = 'task-due'"));
+            QVERIFY(q.next());
+            QCOMPARE(q.value(0).toString(), QStringLiteral("remote_due_99"));
+            QCOMPARE(q.value(1).toInt(), 1);
+            QCOMPARE(q.value(2).toInt(), 0);
 
             q.exec(QStringLiteral("SELECT completed, next_occurrence, notified_key, occurrence_index FROM tasks WHERE id = 'task-rep'"));
             QVERIFY(q.next());

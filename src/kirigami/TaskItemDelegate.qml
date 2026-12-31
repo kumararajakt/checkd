@@ -192,68 +192,6 @@ QQC2.ItemDelegate {
         return dateLabel;
     }
 
-    function advanceToNextOccurrence() {
-        let cfg = null;
-        if (taskItemDelegate.repeatConfig && taskItemDelegate.repeatConfig.length > 0) {
-            try {
-                cfg = JSON.parse(taskItemDelegate.repeatConfig);
-            } catch (e) {
-                cfg = null;
-            }
-        }
-        let dueInfo = taskItemDelegate.getRepeatDueInfo();
-        let curDueDate = dueInfo.date;
-        let timeStr = dueInfo.time;
-
-        let parts = curDueDate.split("-");
-        let y = parseInt(parts[0], 10);
-        let m = parseInt(parts[1], 10) - 1;
-        let d = parseInt(parts[2], 10);
-        let cur = new Date(y, m, d);
-
-        let nextDate = new Date(cur.getTime());
-        let interval = (cfg && cfg.interval) ? cfg.interval : 1;
-
-        if (cfg && cfg.type === "day") {
-            nextDate.setDate(nextDate.getDate() + interval);
-        } else if (cfg && cfg.type === "week") {
-            if (Array.isArray(cfg.days) && cfg.days.length > 0) {
-                let found = false;
-                for (let offset = 1; offset <= 7 * interval; ++offset) {
-                    let test = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + offset);
-                    if (cfg.days.indexOf(test.getDay()) !== -1) {
-                        nextDate = test;
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    nextDate.setDate(nextDate.getDate() + (7 * interval));
-                }
-            } else {
-                nextDate.setDate(nextDate.getDate() + (7 * interval));
-            }
-        } else if (cfg && cfg.type === "month") {
-            nextDate.setMonth(nextDate.getMonth() + interval);
-        } else if (cfg && cfg.type === "year") {
-            nextDate.setFullYear(nextDate.getFullYear() + interval);
-        } else {
-            nextDate.setDate(nextDate.getDate() + 1);
-        }
-
-        let formattedNextDate = Qt.formatDate(nextDate, "yyyy-MM-dd");
-        if (cfg) {
-            cfg.startDate = formattedNextDate;
-            let cfgStr = JSON.stringify(cfg);
-            taskItemDelegate.repeatConfig = cfgStr;
-            taskItemDelegate.setModelProperty("repeatConfig", cfgStr);
-        }
-        taskItemDelegate.dueDate = formattedNextDate;
-        taskItemDelegate.setModelProperty("dueDate", formattedNextDate);
-        taskItemDelegate.setModelProperty("isCompleted", false);
-        checkBox.checked = false;
-    }
-
     width: parentView ? parentView.width : implicitWidth
 
     onClicked: {
@@ -276,11 +214,9 @@ QQC2.ItemDelegate {
                 id: checkBox
                 checked: taskItemDelegate.isCompleted
                 onToggled: {
-                    if (checked && taskItemDelegate.repeatRule !== "") {
-                        taskItemDelegate.advanceToNextOccurrence();
-                    } else {
-                        taskItemDelegate.isCompleted = checked;
-                        taskItemDelegate.setModelProperty("isCompleted", checked);
+                    taskItemDelegate.setModelProperty("isCompleted", checked);
+                    if (checked && taskItemDelegate.repeatConfig !== "") {
+                        checked = Qt.binding(() => taskItemDelegate.isCompleted);
                     }
                 }
             }

@@ -33,6 +33,9 @@ public:
     static QString defaultClientId();
     static QString defaultClientSecret();
     static bool isAvailable();
+    static QString generateCodeVerifier();
+    static QString computeCodeChallenge(const QString &verifier);
+    static QString generateOAuthState();
 
 Q_SIGNALS:
     void signedInChanged();
@@ -60,6 +63,8 @@ private:
     QString m_refreshToken;
     qint64 m_tokenExpiry = 0;
     QString m_accountEmail;
+    QString m_codeVerifier;
+    QString m_oauthState;
     bool m_authorizing = false;
 };
 

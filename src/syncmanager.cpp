@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QUuid>
@@ -178,6 +179,11 @@ void SyncManager::runSyncWorkflow()
 
         // Process remote calendars and map to local lists
         QMap<QString, QString> remoteCalToLocalListId;
+        QSet<QString> remoteCalIds;
+        for (const RemoteCalendar &rc : remoteCals) {
+            remoteCalIds.insert(rc.id);
+        }
+
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
             db.setDatabaseName(dbPath);
@@ -186,15 +192,18 @@ void SyncManager::runSyncWorkflow()
                     QString localId;
                     // Check if mapped in sync_links
                     QSqlQuery q(db);
-                    q.prepare(QStringLiteral("SELECT entity_id FROM sync_links WHERE entity_type = 'list' AND remote_id = :rId"));
+                    q.prepare(QStringLiteral("SELECT entity_id, dirty, deleted FROM sync_links WHERE entity_type = 'list' AND remote_id = :rId"));
                     q.bindValue(QStringLiteral(":rId"), rc.id);
                     if (q.exec() && q.next()) {
                         localId = q.value(0).toString();
+                        const int isDirty = q.value(1).toInt();
+                        const int isDeleted = q.value(2).toInt();
+                        if (isDeleted != 0) {
+                            // Pending local deletion: do not resurrect or pull events
+                            continue;
+                        }
                         // Update local list properties if not dirty
-                        QSqlQuery checkDirty(db);
-                        checkDirty.prepare(QStringLiteral("SELECT dirty FROM sync_links WHERE entity_type = 'list' AND entity_id = :id"));
-                        checkDirty.bindValue(QStringLiteral(":id"), localId);
-                        if (checkDirty.exec() && checkDirty.next() && checkDirty.value(0).toInt() == 0) {
+                        if (isDirty == 0) {
                             QSqlQuery u(db);
                             u.prepare(QStringLiteral("UPDATE lists SET name = :n, color = :c, position = :p, updated_at = :now WHERE id = :id"));
                             u.bindValue(QStringLiteral(":n"), rc.title);
@@ -236,6 +245,38 @@ void SyncManager::runSyncWorkflow()
 
                     remoteCalToLocalListId.insert(rc.id, localId);
                 }
+
+                // Propagate remote calendar deletions locally for clean, previously synced lists
+                QStringList remotelyDeletedListIds;
+                QSqlQuery existingLists(db);
+                if (existingLists.exec(QStringLiteral(
+                        "SELECT entity_id, remote_id FROM sync_links "
+                        "WHERE entity_type = 'list' AND remote_id IS NOT NULL AND remote_id != '' "
+                        "AND dirty = 0 AND deleted = 0"))) {
+                    while (existingLists.next()) {
+                        const QString entityId = existingLists.value(0).toString();
+                        const QString remoteId = existingLists.value(1).toString();
+                        if (!remoteCalIds.contains(remoteId)) {
+                            remotelyDeletedListIds.append(entityId);
+                        }
+                    }
+                }
+                for (const QString &delListId : std::as_const(remotelyDeletedListIds)) {
+                    QSqlQuery d(db);
+                    d.prepare(QStringLiteral("DELETE FROM tasks WHERE list_id = :id"));
+                    d.bindValue(QStringLiteral(":id"), delListId);
+                    d.exec();
+
+                    d.prepare(QStringLiteral("DELETE FROM lists WHERE id = :id"));
+                    d.bindValue(QStringLiteral(":id"), delListId);
+                    d.exec();
+
+                    d.prepare(QStringLiteral("DELETE FROM sync_links WHERE (entity_type = 'list' AND entity_id = :id) OR (entity_type = 'task' AND parent_id = :pId)"));
+                    d.bindValue(QStringLiteral(":id"), delListId);
+                    d.bindValue(QStringLiteral(":pId"), delListId);
+                    d.exec();
+                }
+
                 db.close();
             }
         }
@@ -246,8 +287,8 @@ void SyncManager::runSyncWorkflow()
         *fetchEventsRecursive = [this, remoteCals, remoteCalToLocalListId, dbPath, now, fetchEventsRecursive](int index) {
             if (index >= remoteCals.size()) {
                 // Done fetching all remote events! Proceed to Step 3: Push local changes
-                // Push local dirty/deleted lists and tasks
-                // Let's call pushLocalChanges
+                // Order ensures new/updated lists are created before tasks, deleted/moved task
+                // tombstones are deleted before recreated tasks, and deleted lists run last.
                 struct DirtyItem {
                     QString entityType;
                     QString entityId;
@@ -263,7 +304,16 @@ void SyncManager::runSyncWorkflow()
                     db.setDatabaseName(dbPath);
                     if (db.open()) {
                         QSqlQuery q(db);
-                        if (q.exec(QStringLiteral("SELECT entity_type, entity_id, parent_id, remote_id, dirty, deleted FROM sync_links WHERE dirty = 1 OR deleted = 1"))) {
+                        if (q.exec(QStringLiteral(
+                                "SELECT entity_type, entity_id, parent_id, remote_id, dirty, deleted "
+                                "FROM sync_links WHERE dirty = 1 OR deleted = 1 "
+                                "ORDER BY CASE "
+                                "  WHEN entity_type = 'list' AND deleted = 0 THEN 0 "
+                                "  WHEN entity_type = 'task' AND deleted = 1 THEN 1 "
+                                "  WHEN entity_type = 'task' AND deleted = 0 THEN 2 "
+                                "  WHEN entity_type = 'list' AND deleted = 1 THEN 3 "
+                                "  ELSE 4 "
+                                "END"))) {
                             while (q.next()) {
                                 DirtyItem it;
                                 it.entityType = q.value(0).toString();
@@ -288,6 +338,7 @@ void SyncManager::runSyncWorkflow()
                         m_syncing = false;
                         Q_EMIT syncingChanged();
                         Q_EMIT syncFinished(true, tr("Sync completed successfully."));
+                        Q_EMIT DatabaseManager::instance().tasksChanged();
                         Q_EMIT dataReloadRequested();
                         return;
                     }
@@ -296,8 +347,30 @@ void SyncManager::runSyncWorkflow()
                     if (item.entityType == QLatin1String("list")) {
                         if (item.deleted == 1) {
                             if (!item.remoteId.isEmpty()) {
-                                m_calendarService.deleteCalendar(item.remoteId, [item, dbPath, pushRecursive, dIdx](bool) {
-                                    // Delete local sync_link and list
+                                m_calendarService.deleteCalendar(item.remoteId, [item, dbPath, pushRecursive, dIdx](bool ok) {
+                                    if (ok) {
+                                        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
+                                        db.setDatabaseName(dbPath);
+                                        if (db.open()) {
+                                            QSqlQuery d(db);
+                                            d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'list' AND entity_id = :id"));
+                                            d.bindValue(QStringLiteral(":id"), item.entityId);
+                                            d.exec();
+                                            d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'task' AND parent_id = :pId AND deleted = 1"));
+                                            d.bindValue(QStringLiteral(":pId"), item.entityId);
+                                            d.exec();
+                                            d.prepare(QStringLiteral("DELETE FROM lists WHERE id = :id"));
+                                            d.bindValue(QStringLiteral(":id"), item.entityId);
+                                            d.exec();
+                                            db.close();
+                                        }
+                                        QSqlDatabase::removeDatabase(s_syncDbConn);
+                                    }
+                                    (*pushRecursive)(dIdx + 1);
+                                });
+                            } else {
+                                // Never synced remotely; clean up local tombstone
+                                {
                                     QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
                                     db.setDatabaseName(dbPath);
                                     if (db.open()) {
@@ -305,15 +378,10 @@ void SyncManager::runSyncWorkflow()
                                         d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'list' AND entity_id = :id"));
                                         d.bindValue(QStringLiteral(":id"), item.entityId);
                                         d.exec();
-                                        d.prepare(QStringLiteral("DELETE FROM lists WHERE id = :id"));
-                                        d.bindValue(QStringLiteral(":id"), item.entityId);
-                                        d.exec();
                                         db.close();
                                     }
-                                    QSqlDatabase::removeDatabase(s_syncDbConn);
-                                    (*pushRecursive)(dIdx + 1);
-                                });
-                            } else {
+                                }
+                                QSqlDatabase::removeDatabase(s_syncDbConn);
                                 (*pushRecursive)(dIdx + 1);
                             }
                         } else if (item.remoteId.isEmpty()) {
@@ -419,13 +487,8 @@ void SyncManager::runSyncWorkflow()
                         QSqlDatabase::removeDatabase(s_syncDbConn);
 
                         if (calRemoteId.isEmpty()) {
-                            (*pushRecursive)(dIdx + 1);
-                            return;
-                        }
-
-                        if (item.deleted == 1) {
-                            if (!item.remoteId.isEmpty()) {
-                                m_calendarService.deleteEvent(calRemoteId, item.remoteId, [item, dbPath, pushRecursive, dIdx](bool) {
+                            if (item.deleted == 1 && item.remoteId.isEmpty()) {
+                                {
                                     QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
                                     db.setDatabaseName(dbPath);
                                     if (db.open()) {
@@ -433,15 +496,49 @@ void SyncManager::runSyncWorkflow()
                                         d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'task' AND entity_id = :id"));
                                         d.bindValue(QStringLiteral(":id"), item.entityId);
                                         d.exec();
-                                        d.prepare(QStringLiteral("DELETE FROM tasks WHERE id = :id"));
+                                        db.close();
+                                    }
+                                }
+                                QSqlDatabase::removeDatabase(s_syncDbConn);
+                            }
+                            (*pushRecursive)(dIdx + 1);
+                            return;
+                        }
+
+                        if (item.deleted == 1) {
+                            if (!item.remoteId.isEmpty()) {
+                                m_calendarService.deleteEvent(calRemoteId, item.remoteId, [item, dbPath, pushRecursive, dIdx](bool ok) {
+                                    if (ok) {
+                                        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
+                                        db.setDatabaseName(dbPath);
+                                        if (db.open()) {
+                                            QSqlQuery d(db);
+                                            d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'task' AND entity_id = :id"));
+                                            d.bindValue(QStringLiteral(":id"), item.entityId);
+                                            d.exec();
+                                            d.prepare(QStringLiteral("DELETE FROM tasks WHERE id = :id"));
+                                            d.bindValue(QStringLiteral(":id"), item.entityId);
+                                            d.exec();
+                                            db.close();
+                                        }
+                                        QSqlDatabase::removeDatabase(s_syncDbConn);
+                                    }
+                                    (*pushRecursive)(dIdx + 1);
+                                });
+                            } else {
+                                // Never synced remotely; clean up local tombstone
+                                {
+                                    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
+                                    db.setDatabaseName(dbPath);
+                                    if (db.open()) {
+                                        QSqlQuery d(db);
+                                        d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'task' AND entity_id = :id"));
                                         d.bindValue(QStringLiteral(":id"), item.entityId);
                                         d.exec();
                                         db.close();
                                     }
-                                    QSqlDatabase::removeDatabase(s_syncDbConn);
-                                    (*pushRecursive)(dIdx + 1);
-                                });
-                            } else {
+                                }
+                                QSqlDatabase::removeDatabase(s_syncDbConn);
                                 (*pushRecursive)(dIdx + 1);
                             }
                         } else {
@@ -538,13 +635,20 @@ void SyncManager::runSyncWorkflow()
 
             const RemoteCalendar cal = remoteCals.at(index);
             const QString localListId = remoteCalToLocalListId.value(cal.id);
+            if (localListId.isEmpty()) {
+                (*fetchEventsRecursive)(index + 1);
+                return;
+            }
 
             m_calendarService.listEvents(cal.id, [this, cal, localListId, dbPath, now, fetchEventsRecursive, index](bool ok, const QList<RemoteEvent> &events) {
                 if (ok && !localListId.isEmpty()) {
+                    QSet<QString> remoteEventIds;
                     QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_syncDbConn);
                     db.setDatabaseName(dbPath);
                     if (db.open()) {
                         for (const RemoteEvent &ev : events) {
+                            remoteEventIds.insert(ev.id);
+
                             QString taskId = ev.iCalUID.isEmpty() ? ev.id : ev.iCalUID;
                             QString title = ev.summary;
                             QString desc;
@@ -577,37 +681,47 @@ void SyncManager::runSyncWorkflow()
                                 }
                             }
 
-                            // Check local task
+                            // Check sync_links first so locally deleted or dirty tasks are not overwritten/resurrected
+                            QSqlQuery linkCheck(db);
+                            linkCheck.prepare(QStringLiteral("SELECT dirty, deleted FROM sync_links WHERE entity_type = 'task' AND entity_id = :id"));
+                            linkCheck.bindValue(QStringLiteral(":id"), taskId);
+                            if (linkCheck.exec() && linkCheck.next()) {
+                                const int isDirty = linkCheck.value(0).toInt();
+                                const int isDeleted = linkCheck.value(1).toInt();
+                                if (isDeleted != 0 || isDirty != 0) {
+                                    continue;
+                                }
+                            }
+
+                            // Check if local task exists
                             QSqlQuery check(db);
-                            check.prepare(QStringLiteral("SELECT t.id, COALESCE(s.dirty, 0) FROM tasks t LEFT JOIN sync_links s ON s.entity_type = 'task' AND s.entity_id = t.id WHERE t.id = :id"));
+                            check.prepare(QStringLiteral("SELECT id FROM tasks WHERE id = :id"));
                             check.bindValue(QStringLiteral(":id"), taskId);
                             if (check.exec() && check.next()) {
-                                const int isDirty = check.value(1).toInt();
-                                if (isDirty == 0) {
-                                    // Update local task
-                                    QSqlQuery u(db);
-                                    u.prepare(QStringLiteral("UPDATE tasks SET list_id = :lId, title = :title, description = :desc, due_date = :dDate, due_time = :dTime, "
-                                                            "repeat_json = :rJson, completed = :comp, position = :pos, updated_at = :now WHERE id = :id"));
-                                    u.bindValue(QStringLiteral(":lId"), localListId);
-                                    u.bindValue(QStringLiteral(":title"), title);
-                                    u.bindValue(QStringLiteral(":desc"), desc);
-                                    u.bindValue(QStringLiteral(":dDate"), dueDate);
-                                    u.bindValue(QStringLiteral(":dTime"), dueTime);
-                                    u.bindValue(QStringLiteral(":rJson"), repeatJson);
-                                    u.bindValue(QStringLiteral(":comp"), completed ? 1 : 0);
-                                    u.bindValue(QStringLiteral(":pos"), pos);
-                                    u.bindValue(QStringLiteral(":now"), now);
-                                    u.bindValue(QStringLiteral(":id"), taskId);
-                                    u.exec();
+                                // Update local task
+                                QSqlQuery u(db);
+                                u.prepare(QStringLiteral("UPDATE tasks SET list_id = :lId, title = :title, description = :desc, due_date = :dDate, due_time = :dTime, "
+                                                        "repeat_json = :rJson, completed = :comp, position = :pos, updated_at = :now WHERE id = :id"));
+                                u.bindValue(QStringLiteral(":lId"), localListId);
+                                u.bindValue(QStringLiteral(":title"), title);
+                                u.bindValue(QStringLiteral(":desc"), desc);
+                                u.bindValue(QStringLiteral(":dDate"), dueDate);
+                                u.bindValue(QStringLiteral(":dTime"), dueTime);
+                                u.bindValue(QStringLiteral(":rJson"), repeatJson);
+                                u.bindValue(QStringLiteral(":comp"), completed ? 1 : 0);
+                                u.bindValue(QStringLiteral(":pos"), pos);
+                                u.bindValue(QStringLiteral(":now"), now);
+                                u.bindValue(QStringLiteral(":id"), taskId);
+                                u.exec();
 
-                                    QSqlQuery sl(db);
-                                    sl.prepare(QStringLiteral("UPDATE sync_links SET parent_id = :pId, remote_id = :rId, synced_at = :now WHERE entity_type = 'task' AND entity_id = :id"));
-                                    sl.bindValue(QStringLiteral(":pId"), localListId);
-                                    sl.bindValue(QStringLiteral(":rId"), ev.id);
-                                    sl.bindValue(QStringLiteral(":now"), now);
-                                    sl.bindValue(QStringLiteral(":id"), taskId);
-                                    sl.exec();
-                                }
+                                QSqlQuery sl(db);
+                                sl.prepare(QStringLiteral("INSERT OR REPLACE INTO sync_links (entity_type, entity_id, parent_id, remote_id, dirty, deleted, updated_at, synced_at) "
+                                                          "VALUES ('task', :id, :pId, :rId, 0, 0, :now, :now)"));
+                                sl.bindValue(QStringLiteral(":id"), taskId);
+                                sl.bindValue(QStringLiteral(":pId"), localListId);
+                                sl.bindValue(QStringLiteral(":rId"), ev.id);
+                                sl.bindValue(QStringLiteral(":now"), now);
+                                sl.exec();
                             } else {
                                 // Insert new local task
                                 QSqlQuery ins(db);
@@ -635,6 +749,36 @@ void SyncManager::runSyncWorkflow()
                                 sl.exec();
                             }
                         }
+
+                        // Propagate remote event deletions locally for clean, previously synced tasks in this list
+                        QStringList remotelyDeletedTaskIds;
+                        QSqlQuery existingTasks(db);
+                        existingTasks.prepare(QStringLiteral(
+                            "SELECT entity_id, remote_id FROM sync_links "
+                            "WHERE entity_type = 'task' AND parent_id = :pId "
+                            "AND remote_id IS NOT NULL AND remote_id != '' "
+                            "AND dirty = 0 AND deleted = 0"));
+                        existingTasks.bindValue(QStringLiteral(":pId"), localListId);
+                        if (existingTasks.exec()) {
+                            while (existingTasks.next()) {
+                                const QString entityId = existingTasks.value(0).toString();
+                                const QString remoteId = existingTasks.value(1).toString();
+                                if (!remoteEventIds.contains(remoteId)) {
+                                    remotelyDeletedTaskIds.append(entityId);
+                                }
+                            }
+                        }
+                        for (const QString &delTaskId : std::as_const(remotelyDeletedTaskIds)) {
+                            QSqlQuery d(db);
+                            d.prepare(QStringLiteral("DELETE FROM tasks WHERE id = :id"));
+                            d.bindValue(QStringLiteral(":id"), delTaskId);
+                            d.exec();
+
+                            d.prepare(QStringLiteral("DELETE FROM sync_links WHERE entity_type = 'task' AND entity_id = :id"));
+                            d.bindValue(QStringLiteral(":id"), delTaskId);
+                            d.exec();
+                        }
+
                         db.close();
                     }
                     QSqlDatabase::removeDatabase(s_syncDbConn);

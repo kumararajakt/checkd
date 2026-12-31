@@ -1,5 +1,7 @@
 #include <QTest>
 #include <QSignalSpy>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 
 #include "databasemanager.h"
@@ -22,6 +24,7 @@ private Q_SLOTS:
     void testGetMethod();
     void testDeleteTask();
     void testTaskFilterProxyModel();
+    void testCompleteRepeatingTaskAdvancesOccurrence();
     void testMoveToList();
 
 private:
@@ -235,6 +238,48 @@ void TestTaskListModel::testTaskFilterProxyModel()
     taskModel.remove(0);
 }
 
+void TestTaskListModel::testCompleteRepeatingTaskAdvancesOccurrence()
+{
+    TaskListModel model;
+    QSignalSpy selectSpy(&model, &AsyncSql::AsyncSqlBaseModel::selected);
+    model.setListId(m_listId);
+    QVERIFY(selectSpy.wait(3000));
+
+    const QString repeatCfg = QStringLiteral("{\"type\":\"day\",\"interval\":2,\"startDate\":\"2026-10-20\"}");
+    model.addTask(QStringLiteral("Recurring Task"), QString(), QStringLiteral("2026-10-20"), QStringLiteral("09:00"), repeatCfg);
+    QCOMPARE(model.rowCount(), 1);
+    QTest::qWait(100);
+
+    // Completing a repeating task via TaskListModel must advance occurrence and stay incomplete
+    model.setCompleted(0, true);
+
+    const QModelIndex idx = model.index(0, 0);
+    QCOMPARE(model.data(idx, TaskListModel::IsCompletedRole).toBool(), false);
+    QCOMPARE(model.data(idx, TaskListModel::DueDateRole).toString(), QStringLiteral("2026-10-22"));
+    QCOMPARE(model.data(idx, TaskListModel::NextOccurrenceRole).toString(), QStringLiteral("2026-10-22"));
+    QCOMPARE(model.data(idx, TaskListModel::OccurrenceIndexRole).toLongLong(), 1);
+
+    const QJsonObject updatedObj = QJsonDocument::fromJson(
+        model.data(idx, TaskListModel::RepeatJsonRole).toString().toUtf8()).object();
+    QCOMPARE(updatedObj.value(QStringLiteral("startDate")).toString(), QStringLiteral("2026-10-22"));
+
+    QTest::qWait(100);
+
+    // Verify persisted state in SQLite
+    TaskListModel model2;
+    QSignalSpy selectSpy2(&model2, &AsyncSql::AsyncSqlBaseModel::selected);
+    model2.setListId(m_listId);
+    QVERIFY(selectSpy2.wait(3000));
+    QCOMPARE(model2.rowCount(), 1);
+    const QModelIndex idx2 = model2.index(0, 0);
+    QCOMPARE(model2.data(idx2, TaskListModel::IsCompletedRole).toBool(), false);
+    QCOMPARE(model2.data(idx2, TaskListModel::DueDateRole).toString(), QStringLiteral("2026-10-22"));
+    QCOMPARE(model2.data(idx2, TaskListModel::OccurrenceIndexRole).toLongLong(), 1);
+
+    model.remove(0);
+    QTest::qWait(100);
+}
+
 void TestTaskListModel::testMoveToList()
 {
     // Create a second list
@@ -259,15 +304,58 @@ void TestTaskListModel::testMoveToList()
     QCOMPARE(others.count(), 1);
     QCOMPARE(others.first().toMap().value(QStringLiteral("id")).toString(), secondListId);
 
-    // Add a task to the first list
+    // Add a task to the first list and simulate it already having a synced remote_id
     taskModel.addTask(QStringLiteral("Task To Move"));
     QCOMPARE(taskModel.rowCount(), 1);
+    const QString movedTaskId = taskModel.data(taskModel.index(0, 0), TaskListModel::IdRole).toString();
+    QTest::qWait(100);
+
+    const QString syncConn = QStringLiteral("tst_move_sync_conn");
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), syncConn);
+        db.setDatabaseName(m_dbPath);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("UPDATE sync_links SET remote_id = 'remote_evt_1', dirty = 0 WHERE entity_type = 'task' AND entity_id = ?"));
+        q.addBindValue(movedTaskId);
+        QVERIFY(q.exec());
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(syncConn);
 
     // Move task to second list
     QVERIFY(taskModel.moveToList(0, secondListId));
     QCOMPARE(taskModel.rowCount(), 0);
 
     QTest::qWait(100);
+
+    // Verify sync_links created a delete tombstone for the old calendar and cleared remote_id on moved task
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), syncConn);
+        db.setDatabaseName(m_dbPath);
+        QVERIFY(db.open());
+
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT parent_id, remote_id, dirty, deleted FROM sync_links WHERE entity_type = 'task' AND entity_id = ?"));
+        q.addBindValue(movedTaskId);
+        QVERIFY(q.exec() && q.next());
+        QCOMPARE(q.value(0).toString(), secondListId);
+        QVERIFY(q.value(1).isNull() || q.value(1).toString().isEmpty());
+        QCOMPARE(q.value(2).toInt(), 1);
+        QCOMPARE(q.value(3).toInt(), 0);
+
+        QSqlQuery tq(db);
+        tq.prepare(QStringLiteral("SELECT parent_id, remote_id, dirty, deleted FROM sync_links WHERE entity_type = 'task' AND entity_id = ?"));
+        tq.addBindValue(QStringLiteral("moved:%1:remote_evt_1").arg(movedTaskId));
+        QVERIFY(tq.exec() && tq.next());
+        QCOMPARE(tq.value(0).toString(), m_listId);
+        QCOMPARE(tq.value(1).toString(), QStringLiteral("remote_evt_1"));
+        QCOMPARE(tq.value(2).toInt(), 1);
+        QCOMPARE(tq.value(3).toInt(), 1);
+
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(syncConn);
 
     // Verify task is now in second list
     TaskListModel targetTaskModel;

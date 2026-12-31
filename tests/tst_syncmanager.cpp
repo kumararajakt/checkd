@@ -161,6 +161,23 @@ private Q_SLOTS:
         GoogleAuth::instance().signOut();
     }
 
+    void testPkceAndStateGeneration() {
+        // RFC 7636 Appendix B test vector
+        QCOMPARE(GoogleAuth::computeCodeChallenge(QStringLiteral("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")),
+                 QStringLiteral("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
+
+        const QString v1 = GoogleAuth::generateCodeVerifier();
+        const QString v2 = GoogleAuth::generateCodeVerifier();
+        QVERIFY(v1.length() >= 43);
+        QVERIFY(v1 != v2);
+        QVERIFY(!v1.contains(QLatin1Char('+')) && !v1.contains(QLatin1Char('/')) && !v1.contains(QLatin1Char('=')));
+
+        const QString s1 = GoogleAuth::generateOAuthState();
+        const QString s2 = GoogleAuth::generateOAuthState();
+        QVERIFY(s1.length() >= 32);
+        QVERIFY(s1 != s2);
+    }
+
     void cleanupTestCase() {
         SecretStore::setBackendForTesting(std::nullopt);
         m_tempDir.reset();

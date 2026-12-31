@@ -127,9 +127,13 @@ ItemDelegate {
             spacing: Theme.mediumSpacing
 
             CheckBox {
+                id: checkBox
                 checked: taskItemDelegate.isCompleted
                 onToggled: {
                     taskItemDelegate.setModelProperty("isCompleted", checked);
+                    if (checked && taskItemDelegate.repeatConfig !== "") {
+                        checked = Qt.binding(() => taskItemDelegate.isCompleted);
+                    }
                 }
             }
 

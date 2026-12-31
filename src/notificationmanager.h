@@ -28,6 +28,9 @@ public:
     Q_INVOKABLE void checkNotifications();
     Q_INVOKABLE void markTaskCompleted(const QString &taskId);
 
+    static QDate resolveCurrentOccurrenceDate(const QString &repeatJson,
+                                              const QString &nextOccurrence,
+                                              const QString &dueDate = QString());
     static QString computeNextOccurrence(const QString &repeatJson, const QDate &fromDate);
 
 Q_SIGNALS:

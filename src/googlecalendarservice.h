@@ -41,6 +41,15 @@ public:
 
 private:
     void executeWithAuth(std::function<void(const QString &token)> action, std::function<void()> onAuthFail);
+    void fetchCalendarsPage(const QString &token,
+                            const QString &pageToken,
+                            QList<RemoteCalendar> accumulated,
+                            std::function<void(bool ok, const QList<RemoteCalendar> &calendars)> cb);
+    void fetchEventsPage(const QString &token,
+                         const QString &calendarId,
+                         const QString &pageToken,
+                         QList<RemoteEvent> accumulated,
+                         std::function<void(bool ok, const QList<RemoteEvent> &events)> cb);
 
     QNetworkAccessManager m_nam;
 };

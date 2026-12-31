@@ -39,56 +39,73 @@ void GoogleCalendarService::executeWithAuth(std::function<void(const QString &to
 void GoogleCalendarService::listCalendars(std::function<void(bool ok, const QList<RemoteCalendar> &calendars)> cb)
 {
     executeWithAuth([this, cb](const QString &token) {
-        QUrl url(s_calendarApiBase + QStringLiteral("/users/me/calendarList"));
-        QUrlQuery q;
-        q.addQueryItem(QStringLiteral("showHidden"), QStringLiteral("true"));
-        q.addQueryItem(QStringLiteral("maxResults"), QStringLiteral("250"));
-        url.setQuery(q);
-
-        QNetworkRequest req(url);
-        req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
-
-        QNetworkReply *reply = m_nam.get(req);
-        connect(reply, &QNetworkReply::finished, this, [reply, cb]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "listCalendars error:" << reply->errorString() << reply->readAll();
-                cb(false, {});
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonArray items = doc.object().value(QStringLiteral("items")).toArray();
-            QList<RemoteCalendar> result;
-
-            for (const QJsonValue &val : std::as_const(items)) {
-                QJsonObject obj = val.toObject();
-                // Filter calendars tagged for checkd (and legacy adventure_list)
-                const QString location = obj.value(QStringLiteral("location")).toString();
-                if (location == s_calendarNamespace || location == QLatin1String("adventure_list")) {
-                    RemoteCalendar cal;
-                    cal.id = obj.value(QStringLiteral("id")).toString();
-                    cal.title = obj.value(QStringLiteral("summary")).toString();
-
-                    QString descStr = obj.value(QStringLiteral("description")).toString();
-                    if (!descStr.isEmpty()) {
-                        QJsonDocument descDoc = QJsonDocument::fromJson(descStr.toUtf8());
-                        if (descDoc.isObject()) {
-                            cal.index = descDoc.object().value(QStringLiteral("index")).toInt(0);
-                            cal.color = descDoc.object().value(QStringLiteral("color")).toString();
-                        }
-                    }
-                    if (cal.color.isEmpty()) {
-                        cal.color = QStringLiteral("#3daee9");
-                    }
-                    result.append(cal);
-                }
-            }
-
-            cb(true, result);
-        });
+        fetchCalendarsPage(token, QString(), {}, cb);
     }, [cb]() {
         cb(false, {});
+    });
+}
+
+void GoogleCalendarService::fetchCalendarsPage(const QString &token,
+                                               const QString &pageToken,
+                                               QList<RemoteCalendar> accumulated,
+                                               std::function<void(bool ok, const QList<RemoteCalendar> &calendars)> cb)
+{
+    QUrl url(s_calendarApiBase + QStringLiteral("/users/me/calendarList"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("showHidden"), QStringLiteral("true"));
+    q.addQueryItem(QStringLiteral("maxResults"), QStringLiteral("250"));
+    if (!pageToken.isEmpty()) {
+        q.addQueryItem(QStringLiteral("pageToken"), pageToken);
+    }
+    url.setQuery(q);
+
+    QNetworkRequest req(url);
+    req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
+
+    QNetworkReply *reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, token, accumulated = std::move(accumulated), cb]() mutable {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "listCalendars error:" << reply->errorString() << reply->readAll();
+            cb(false, {});
+            return;
+        }
+
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        const QJsonObject rootObj = doc.object();
+        const QJsonArray items = rootObj.value(QStringLiteral("items")).toArray();
+
+        for (const QJsonValue &val : std::as_const(items)) {
+            const QJsonObject obj = val.toObject();
+            // Filter calendars tagged for checkd (and legacy adventure_list)
+            const QString location = obj.value(QStringLiteral("location")).toString();
+            if (location == s_calendarNamespace || location == QLatin1String("adventure_list")) {
+                RemoteCalendar cal;
+                cal.id = obj.value(QStringLiteral("id")).toString();
+                cal.title = obj.value(QStringLiteral("summary")).toString();
+
+                const QString descStr = obj.value(QStringLiteral("description")).toString();
+                if (!descStr.isEmpty()) {
+                    const QJsonDocument descDoc = QJsonDocument::fromJson(descStr.toUtf8());
+                    if (descDoc.isObject()) {
+                        cal.index = descDoc.object().value(QStringLiteral("index")).toInt(0);
+                        cal.color = descDoc.object().value(QStringLiteral("color")).toString();
+                    }
+                }
+                if (cal.color.isEmpty()) {
+                    cal.color = QStringLiteral("#3daee9");
+                }
+                accumulated.append(cal);
+            }
+        }
+
+        const QString nextPageToken = rootObj.value(QStringLiteral("nextPageToken")).toString();
+        if (!nextPageToken.isEmpty()) {
+            fetchCalendarsPage(token, nextPageToken, std::move(accumulated), cb);
+            return;
+        }
+
+        cb(true, accumulated);
     });
 }
 
@@ -188,48 +205,66 @@ void GoogleCalendarService::deleteCalendar(const QString &calendarId, std::funct
 void GoogleCalendarService::listEvents(const QString &calendarId, std::function<void(bool ok, const QList<RemoteEvent> &events)> cb)
 {
     executeWithAuth([this, calendarId, cb](const QString &token) {
-        QUrl url(QStringLiteral("%1/calendars/%2/events").arg(s_calendarApiBase, urlEncode(calendarId)));
-        QUrlQuery q;
-        q.addQueryItem(QStringLiteral("maxResults"), QStringLiteral("2500"));
-        q.addQueryItem(QStringLiteral("singleEvents"), QStringLiteral("true"));
-        url.setQuery(q);
-
-        QNetworkRequest req(url);
-        req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
-
-        QNetworkReply *reply = m_nam.get(req);
-        connect(reply, &QNetworkReply::finished, this, [reply, cb]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "listEvents error:" << reply->errorString();
-                cb(false, {});
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonArray items = doc.object().value(QStringLiteral("items")).toArray();
-            QList<RemoteEvent> result;
-
-            for (const QJsonValue &val : std::as_const(items)) {
-                QJsonObject obj = val.toObject();
-                if (obj.value(QStringLiteral("status")).toString() == QLatin1String("cancelled")) {
-                    continue;
-                }
-
-                RemoteEvent ev;
-                ev.id = obj.value(QStringLiteral("id")).toString();
-                ev.iCalUID = obj.value(QStringLiteral("iCalUID")).toString();
-                ev.summary = obj.value(QStringLiteral("summary")).toString();
-                ev.jsonPayload = obj.value(QStringLiteral("description")).toString();
-                ev.updated = obj.value(QStringLiteral("updated")).toString();
-
-                result.append(ev);
-            }
-
-            cb(true, result);
-        });
+        fetchEventsPage(token, calendarId, QString(), {}, cb);
     }, [cb]() {
         cb(false, {});
+    });
+}
+
+void GoogleCalendarService::fetchEventsPage(const QString &token,
+                                            const QString &calendarId,
+                                            const QString &pageToken,
+                                            QList<RemoteEvent> accumulated,
+                                            std::function<void(bool ok, const QList<RemoteEvent> &events)> cb)
+{
+    QUrl url(QStringLiteral("%1/calendars/%2/events").arg(s_calendarApiBase, urlEncode(calendarId)));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("maxResults"), QStringLiteral("2500"));
+    q.addQueryItem(QStringLiteral("singleEvents"), QStringLiteral("true"));
+    if (!pageToken.isEmpty()) {
+        q.addQueryItem(QStringLiteral("pageToken"), pageToken);
+    }
+    url.setQuery(q);
+
+    QNetworkRequest req(url);
+    req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
+
+    QNetworkReply *reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, token, calendarId, accumulated = std::move(accumulated), cb]() mutable {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "listEvents error:" << reply->errorString();
+            cb(false, {});
+            return;
+        }
+
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        const QJsonObject rootObj = doc.object();
+        const QJsonArray items = rootObj.value(QStringLiteral("items")).toArray();
+
+        for (const QJsonValue &val : std::as_const(items)) {
+            const QJsonObject obj = val.toObject();
+            if (obj.value(QStringLiteral("status")).toString() == QLatin1String("cancelled")) {
+                continue;
+            }
+
+            RemoteEvent ev;
+            ev.id = obj.value(QStringLiteral("id")).toString();
+            ev.iCalUID = obj.value(QStringLiteral("iCalUID")).toString();
+            ev.summary = obj.value(QStringLiteral("summary")).toString();
+            ev.jsonPayload = obj.value(QStringLiteral("description")).toString();
+            ev.updated = obj.value(QStringLiteral("updated")).toString();
+
+            accumulated.append(ev);
+        }
+
+        const QString nextPageToken = rootObj.value(QStringLiteral("nextPageToken")).toString();
+        if (!nextPageToken.isEmpty()) {
+            fetchEventsPage(token, calendarId, nextPageToken, std::move(accumulated), cb);
+            return;
+        }
+
+        cb(true, accumulated);
     });
 }
 

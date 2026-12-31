@@ -75,6 +75,59 @@ void NotificationManager::onCheckTimer()
     checkNotifications();
 }
 
+QDate NotificationManager::resolveCurrentOccurrenceDate(const QString &repeatJson,
+                                                        const QString &nextOccurrence,
+                                                        const QString &dueDate)
+{
+    const QDate nextOccDate = QDate::fromString(nextOccurrence.trimmed(), QStringLiteral("yyyy-MM-dd"));
+    if (nextOccDate.isValid()) {
+        return nextOccDate;
+    }
+
+    QJsonObject obj;
+    const QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
+    if (doc.isObject()) {
+        obj = doc.object();
+    }
+
+    QString dateStr = obj.value(QStringLiteral("startDate")).toString().trimmed();
+    if (dateStr.isEmpty()) {
+        dateStr = obj.value(QStringLiteral("start")).toString().trimmed();
+    }
+    if (dateStr.isEmpty()) {
+        dateStr = dueDate.trimmed();
+    }
+
+    QDate baseDate = QDate::fromString(dateStr, QStringLiteral("yyyy-MM-dd"));
+    if (!baseDate.isValid()) {
+        baseDate = QDate::currentDate();
+    }
+
+    QString type = obj.value(QStringLiteral("type")).toString();
+    if (type.isEmpty()) {
+        type = obj.value(QStringLiteral("unit")).toString();
+    }
+    if (type == QLatin1String("week")) {
+        QJsonArray daysArr = obj.value(QStringLiteral("days")).toArray();
+        if (daysArr.isEmpty()) {
+            daysArr = obj.value(QStringLiteral("weekdays")).toArray();
+        }
+        if (!daysArr.isEmpty()) {
+            for (int offset = 0; offset < 7; ++offset) {
+                const QDate candidate = baseDate.addDays(offset);
+                const int jsDay = candidate.dayOfWeek() % 7;
+                for (const QJsonValue &v : std::as_const(daysArr)) {
+                    if (v.toInt(-1) == jsDay) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+    }
+
+    return baseDate;
+}
+
 QString NotificationManager::computeNextOccurrence(const QString &repeatJson, const QDate &fromDate)
 {
     if (repeatJson.trimmed().isEmpty()) {
@@ -317,21 +370,19 @@ void NotificationManager::markTaskCompleted(const QString &taskId)
         db.setDatabaseName(dbPath);
         if (db.open()) {
             QSqlQuery q(db);
-            q.prepare(QStringLiteral("SELECT list_id, repeat_json, next_occurrence, occurrence_index FROM tasks WHERE id = :id"));
+            q.prepare(QStringLiteral("SELECT list_id, due_date, repeat_json, next_occurrence, occurrence_index FROM tasks WHERE id = :id"));
             q.bindValue(QStringLiteral(":id"), taskId);
             if (q.exec() && q.next()) {
                 const QString listId = q.value(0).toString();
-                const QString repeatJson = q.value(1).toString();
-                const QString nextOcc = q.value(2).toString();
-                const qint64 occIdx = q.value(3).toLongLong();
+                const QString dueDate = q.value(1).toString();
+                const QString repeatJson = q.value(2).toString();
+                const QString nextOcc = q.value(3).toString();
+                const qint64 occIdx = q.value(4).toLongLong();
                 const qint64 now = QDateTime::currentMSecsSinceEpoch();
 
                 if (!repeatJson.trimmed().isEmpty()) {
-                    QDate curDate = QDate::fromString(nextOcc, QStringLiteral("yyyy-MM-dd"));
-                    if (!curDate.isValid()) {
-                        curDate = QDate::currentDate();
-                    }
-                    QString newNextOcc = computeNextOccurrence(repeatJson, curDate);
+                    const QDate curDate = resolveCurrentOccurrenceDate(repeatJson, nextOcc, dueDate);
+                    const QString newNextOcc = computeNextOccurrence(repeatJson, curDate);
 
                     QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
                     QJsonObject obj = doc.object();
@@ -356,7 +407,12 @@ void NotificationManager::markTaskCompleted(const QString &taskId)
                 }
 
                 QSqlQuery s(db);
-                s.prepare(QStringLiteral("INSERT OR REPLACE INTO sync_links (entity_type, entity_id, parent_id, dirty, updated_at) VALUES ('task', :id, :listId, 1, :now)"));
+                s.prepare(QStringLiteral(
+                    "INSERT INTO sync_links (entity_type, entity_id, parent_id, dirty, deleted, updated_at) "
+                    "VALUES ('task', :id, :listId, 1, 0, :now) "
+                    "ON CONFLICT(entity_type, entity_id) DO UPDATE SET "
+                    "parent_id = excluded.parent_id, dirty = 1, deleted = 0, updated_at = excluded.updated_at"
+                ));
                 s.bindValue(QStringLiteral(":id"), taskId);
                 s.bindValue(QStringLiteral(":listId"), listId);
                 s.bindValue(QStringLiteral(":now"), now);
