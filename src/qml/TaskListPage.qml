@@ -50,7 +50,8 @@ Page {
 
             ToolButton {
                 visible: !root.sidebarVisible
-                icon.name: "go-next"
+                icon.name: "go-next-symbolic"
+                icon.color: Theme.textColor
                 display: AbstractButton.IconOnly
                 ToolTip.text: qsTr("Show Sidebar")
                 ToolTip.visible: hovered
@@ -75,6 +76,7 @@ Page {
 
             ToolButton {
                 icon.name: "list-add-symbolic"
+                icon.color: enabled ? Theme.textColor : Theme.mutedTextColor
                 display: AbstractButton.IconOnly
                 ToolTip.text: qsTr("Add Task")
                 ToolTip.visible: hovered

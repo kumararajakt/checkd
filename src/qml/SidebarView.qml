@@ -107,7 +107,8 @@ Page {
             }
 
             ToolButton {
-                icon.name: "go-previous"
+                icon.name: "go-previous-symbolic"
+                icon.color: Theme.textColor
                 display: AbstractButton.IconOnly
                 ToolTip.text: qsTr("Hide Sidebar")
                 ToolTip.visible: hovered
