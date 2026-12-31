@@ -56,7 +56,7 @@ Page {
     }
 
     background: Rectangle {
-        color: Theme.alternateBg
+        color: Theme.baseBg
     }
 
     ListView {

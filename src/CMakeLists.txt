@@ -77,6 +77,9 @@ if(CHECKD_UI STREQUAL "KIRIGAMI")
         kirigami/TaskListPage.qml
         kirigami/TaskItemDelegate.qml
         kirigami/RepeatDialog.qml
+        kirigami/SettingsCard.qml
+        kirigami/ApplicationSettingsCard.qml
+        kirigami/GoogleSyncSettingsCard.qml
         kirigami/GeneralSettingsPage.qml
     )
 
@@ -128,6 +131,10 @@ elseif(CHECKD_UI STREQUAL "QT")
             qml/RepeatDialog.qml
             qml/TaskItemDelegate.qml
             qml/TaskListPage.qml
+            qml/SettingsCard.qml
+            qml/FormSwitchCard.qml
+            qml/ApplicationSettingsCard.qml
+            qml/GoogleSyncSettingsCard.qml
             qml/GeneralSettingsTab.qml
             qml/SettingsDialog.qml
             qml/AboutDialog.qml
