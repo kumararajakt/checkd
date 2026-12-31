@@ -2,6 +2,7 @@ add_executable(tst_sidebarlistmodel
     tst_sidebarlistmodel.cpp
     ../src/databasemanager.cpp
     ../src/sidebarlistmodel.cpp
+    ../src/secretstore.cpp
     ../src/googleauth.cpp
     ../src/googlecalendarservice.cpp
     ../src/syncmanager.cpp
@@ -20,6 +21,7 @@ target_link_libraries(tst_sidebarlistmodel PRIVATE
     Qt6::Sql
     Qt6::Qml
     Qt6::Network
+    Qt6::DBus
     asyncsql
 )
 
@@ -32,6 +34,7 @@ add_executable(tst_tasklistmodel
     ../src/tasklistmodel.cpp
     ../src/taskfilterproxymodel.cpp
     ../src/notificationmanager.cpp
+    ../src/secretstore.cpp
     ../src/googleauth.cpp
     ../src/googlecalendarservice.cpp
     ../src/syncmanager.cpp
@@ -50,9 +53,9 @@ target_link_libraries(tst_tasklistmodel PRIVATE
     Qt6::Sql
     Qt6::Qml
     Qt6::Network
+    Qt6::DBus
     $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::I18n>
     $<$<STREQUAL:${CHECKD_UI},KIRIGAMI>:KF6::Notifications>
-    $<$<STREQUAL:${CHECKD_UI},QT>:Qt6::DBus>
     asyncsql
 )
 
@@ -112,6 +115,7 @@ add_test(NAME tst_appsettings COMMAND tst_appsettings)
 add_executable(tst_syncmanager
     tst_syncmanager.cpp
     ../src/databasemanager.cpp
+    ../src/secretstore.cpp
     ../src/googleauth.cpp
     ../src/googlecalendarservice.cpp
     ../src/syncmanager.cpp
@@ -130,6 +134,7 @@ target_link_libraries(tst_syncmanager PRIVATE
     Qt6::Sql
     Qt6::Qml
     Qt6::Network
+    Qt6::DBus
     asyncsql
 )
 

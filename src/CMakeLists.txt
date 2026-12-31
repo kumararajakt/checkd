@@ -13,6 +13,8 @@ add_library(checkd_core STATIC
     notificationmanager.h
     appsettings.cpp
     appsettings.h
+    secretstore.cpp
+    secretstore.h
     googleauth.cpp
     googleauth.h
     googlecalendarservice.cpp
@@ -38,6 +40,7 @@ target_link_libraries(checkd_core PUBLIC
     Qt6::Widgets
     Qt6::Sql
     Qt6::Network
+    Qt6::DBus
     asyncsql
 )
 
@@ -97,10 +100,6 @@ if(CHECKD_UI STREQUAL "KIRIGAMI")
         COMMENT "Updating QML module symlinks for qmllint / qmlls"
     )
 elseif(CHECKD_UI STREQUAL "QT")
-    target_link_libraries(checkd_core PUBLIC
-        Qt6::DBus
-    )
-
     if(COMMAND qt_policy)
         qt_policy(SET QTP0001 NEW)
         qt_policy(SET QTP0004 NEW)

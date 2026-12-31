@@ -27,6 +27,7 @@ public:
     Q_INVOKABLE void startSignIn();
     Q_INVOKABLE void signOut();
 
+    void reloadCredentials();
     void getValidAccessToken(std::function<void(bool success, const QString &token)> callback);
 
     static QString defaultClientId();
@@ -44,9 +45,11 @@ private Q_SLOTS:
     void onNewConnection();
 
 private:
-    void loadCredentialsFromDb();
-    void saveCredentialsToDb(const QString &accessToken, const QString &refreshToken, qint64 expiry, const QString &email);
-    void clearCredentialsFromDb();
+    void loadCredentials();
+    void saveCredentials(const QString &accessToken, const QString &refreshToken, qint64 expiry, const QString &email);
+    bool persistRefreshCredentialsToKeyring() const;
+    void clearCredentials();
+    void cleanupLegacyDbCredentials(bool includeRefreshToken = true);
     void exchangeCodeForTokens(const QString &code, const QString &redirectUri);
     void fetchUserInfo(const QString &accessToken, const QString &refreshToken, qint64 expiry);
 

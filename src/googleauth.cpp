@@ -14,12 +14,15 @@
 #include <QUrlQuery>
 
 #include "databasemanager.h"
+#include "secretstore.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QTextStream>
 
 static const QString s_dbConn = QStringLiteral("google_auth_conn");
+static const QString s_keyringKey = QStringLiteral("google_credentials");
+static const QString s_keyringLabel = QStringLiteral("CheckD Google Calendar Sync");
 
 static QString readEnvValue(const QString &key)
 {
@@ -104,7 +107,7 @@ GoogleAuth &GoogleAuth::instance()
 GoogleAuth::GoogleAuth(QObject *parent)
     : QObject(parent)
 {
-    loadCredentialsFromDb();
+    loadCredentials();
 }
 
 GoogleAuth::~GoogleAuth()
@@ -131,7 +134,30 @@ bool GoogleAuth::isAuthorizing() const
     return m_authorizing;
 }
 
-void GoogleAuth::loadCredentialsFromDb()
+void GoogleAuth::reloadCredentials()
+{
+    loadCredentials();
+    Q_EMIT signedInChanged();
+    Q_EMIT accountEmailChanged();
+}
+
+bool GoogleAuth::persistRefreshCredentialsToKeyring() const
+{
+    if (m_refreshToken.isEmpty()) {
+        return false;
+    }
+
+    QJsonObject obj;
+    obj.insert(QStringLiteral("refresh_token"), m_refreshToken);
+    if (!m_accountEmail.isEmpty()) {
+        obj.insert(QStringLiteral("account_email"), m_accountEmail);
+    }
+
+    const QString payload = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    return SecretStore::store(s_keyringKey, s_keyringLabel, payload);
+}
+
+void GoogleAuth::cleanupLegacyDbCredentials(bool includeRefreshToken)
 {
     const QString dbPath = DatabaseManager::instance().databasePath();
     if (dbPath.isEmpty()) {
@@ -143,20 +169,10 @@ void GoogleAuth::loadCredentialsFromDb()
         db.setDatabaseName(dbPath);
         if (db.open()) {
             QSqlQuery q(db);
-            if (q.exec(QStringLiteral("SELECT key, value FROM sync_state WHERE key LIKE 'google_%'"))) {
-                while (q.next()) {
-                    const QString k = q.value(0).toString();
-                    const QString v = q.value(1).toString();
-                    if (k == QStringLiteral("google_access_token")) {
-                        m_accessToken = v;
-                    } else if (k == QStringLiteral("google_refresh_token")) {
-                        m_refreshToken = v;
-                    } else if (k == QStringLiteral("google_token_expiry")) {
-                        m_tokenExpiry = v.toLongLong();
-                    } else if (k == QStringLiteral("google_account_email")) {
-                        m_accountEmail = v;
-                    }
-                }
+            if (includeRefreshToken) {
+                q.exec(QStringLiteral("DELETE FROM sync_state WHERE key LIKE 'google_%'"));
+            } else {
+                q.exec(QStringLiteral("DELETE FROM sync_state WHERE key IN ('google_access_token', 'google_token_expiry')"));
             }
             db.close();
         }
@@ -164,67 +180,107 @@ void GoogleAuth::loadCredentialsFromDb()
     QSqlDatabase::removeDatabase(s_dbConn);
 }
 
-void GoogleAuth::saveCredentialsToDb(const QString &accessToken, const QString &refreshToken, qint64 expiry, const QString &email)
+void GoogleAuth::loadCredentials()
 {
-    m_accessToken = accessToken;
-    if (!refreshToken.isEmpty()) {
-        m_refreshToken = refreshToken;
-    }
-    m_tokenExpiry = expiry;
-    if (!email.isEmpty()) {
-        m_accountEmail = email;
+    // Access token and expiry are always kept in memory only.
+    m_accessToken.clear();
+    m_tokenExpiry = 0;
+    m_refreshToken.clear();
+    m_accountEmail.clear();
+
+    if (const auto stored = SecretStore::retrieve(s_keyringKey); stored.has_value() && !stored->isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(stored->toUtf8());
+        if (doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            m_refreshToken = obj.value(QStringLiteral("refresh_token")).toString();
+            m_accountEmail = obj.value(QStringLiteral("account_email")).toString();
+        } else {
+            // Plain token fallback if stored as raw string
+            m_refreshToken = *stored;
+        }
+        cleanupLegacyDbCredentials(true);
+        return;
     }
 
+    // One-time migration from legacy SQLite sync_state rows
     const QString dbPath = DatabaseManager::instance().databasePath();
     if (dbPath.isEmpty()) {
         return;
     }
 
+    QString legacyRefreshToken;
+    QString legacyEmail;
+    bool hasAnyLegacyRows = false;
     {
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_dbConn);
         db.setDatabaseName(dbPath);
         if (db.open()) {
             QSqlQuery q(db);
-            auto setVal = [&](const QString &key, const QString &val) {
-                QSqlQuery u(db);
-                u.prepare(QStringLiteral("INSERT OR REPLACE INTO sync_state (key, value) VALUES (:k, :v)"));
-                u.bindValue(QStringLiteral(":k"), key);
-                u.bindValue(QStringLiteral(":v"), val);
-                u.exec();
-            };
-
-            setVal(QStringLiteral("google_access_token"), m_accessToken);
-            setVal(QStringLiteral("google_refresh_token"), m_refreshToken);
-            setVal(QStringLiteral("google_token_expiry"), QString::number(m_tokenExpiry));
-            setVal(QStringLiteral("google_account_email"), m_accountEmail);
-
+            if (q.exec(QStringLiteral("SELECT key, value FROM sync_state WHERE key LIKE 'google_%'"))) {
+                while (q.next()) {
+                    hasAnyLegacyRows = true;
+                    const QString k = q.value(0).toString();
+                    const QString v = q.value(1).toString();
+                    if (k == QStringLiteral("google_refresh_token")) {
+                        legacyRefreshToken = v;
+                    } else if (k == QStringLiteral("google_account_email")) {
+                        legacyEmail = v;
+                    }
+                }
+            }
             db.close();
         }
     }
     QSqlDatabase::removeDatabase(s_dbConn);
 
+    if (!legacyRefreshToken.isEmpty()) {
+        m_refreshToken = legacyRefreshToken;
+        m_accountEmail = legacyEmail;
+        const bool migrated = persistRefreshCredentialsToKeyring();
+        // Always purge access_token/expiry from SQLite; purge refresh_token/email once migrated.
+        cleanupLegacyDbCredentials(migrated);
+    } else if (hasAnyLegacyRows) {
+        cleanupLegacyDbCredentials(true);
+    }
+}
+
+void GoogleAuth::saveCredentials(const QString &accessToken, const QString &refreshToken, qint64 expiry, const QString &email)
+{
+    // Keep access token and expiry in memory only (never stored in SQLite or keyring).
+    m_accessToken = accessToken;
+    m_tokenExpiry = expiry;
+
+    bool keyringDirty = false;
+    if (!refreshToken.isEmpty() && refreshToken != m_refreshToken) {
+        m_refreshToken = refreshToken;
+        keyringDirty = true;
+    }
+    if (!email.isEmpty() && email != m_accountEmail) {
+        m_accountEmail = email;
+        keyringDirty = true;
+    }
+
+    if (keyringDirty && !m_refreshToken.isEmpty()) {
+        if (!persistRefreshCredentialsToKeyring()) {
+            qWarning() << "GoogleAuth: Failed to store refresh credentials in secret keyring; session will remain in memory only.";
+        }
+    }
+
+    cleanupLegacyDbCredentials(true);
+
     Q_EMIT signedInChanged();
     Q_EMIT accountEmailChanged();
 }
 
-void GoogleAuth::clearCredentialsFromDb()
+void GoogleAuth::clearCredentials()
 {
     m_accessToken.clear();
     m_refreshToken.clear();
     m_tokenExpiry = 0;
     m_accountEmail.clear();
 
-    const QString dbPath = DatabaseManager::instance().databasePath();
-    if (!dbPath.isEmpty()) {
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), s_dbConn);
-        db.setDatabaseName(dbPath);
-        if (db.open()) {
-            QSqlQuery q(db);
-            q.exec(QStringLiteral("DELETE FROM sync_state WHERE key LIKE 'google_%'"));
-            db.close();
-        }
-        QSqlDatabase::removeDatabase(s_dbConn);
-    }
+    SecretStore::remove(s_keyringKey);
+    cleanupLegacyDbCredentials(true);
 
     Q_EMIT signedInChanged();
     Q_EMIT accountEmailChanged();
@@ -407,14 +463,14 @@ void GoogleAuth::fetchUserInfo(const QString &accessToken, const QString &refres
             }
         }
 
-        saveCredentialsToDb(accessToken, refreshToken, expiry, email);
+        saveCredentials(accessToken, refreshToken, expiry, email);
         Q_EMIT authSuccess();
     });
 }
 
 void GoogleAuth::signOut()
 {
-    clearCredentialsFromDb();
+    clearCredentials();
 }
 
 void GoogleAuth::getValidAccessToken(std::function<void(bool success, const QString &token)> callback)
@@ -458,10 +514,19 @@ void GoogleAuth::getValidAccessToken(std::function<void(bool success, const QStr
 
         const QJsonObject obj = doc.object();
         const QString accessToken = obj.value(QStringLiteral("access_token")).toString();
+        const QString rotatedRefreshToken = obj.value(QStringLiteral("refresh_token")).toString();
         const qint64 expiresIn = obj.value(QStringLiteral("expires_in")).toInteger(3600);
         const qint64 expiry = QDateTime::currentSecsSinceEpoch() + expiresIn;
 
-        saveCredentialsToDb(accessToken, m_refreshToken, expiry, m_accountEmail);
+        // Keep refreshed access token in memory only; update keyring only if refresh_token rotated.
+        m_accessToken = accessToken;
+        m_tokenExpiry = expiry;
+        if (!rotatedRefreshToken.isEmpty() && rotatedRefreshToken != m_refreshToken) {
+            m_refreshToken = rotatedRefreshToken;
+            if (!persistRefreshCredentialsToKeyring()) {
+                qWarning() << "GoogleAuth: Failed to update rotated refresh token in secret keyring.";
+            }
+        }
         callback(true, accessToken);
     });
 }
