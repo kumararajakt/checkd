@@ -123,6 +123,7 @@ elseif(CHECKD_UI STREQUAL "QT")
         NO_IMPORT_SCAN
         QML_FILES
             qml/Theme.qml
+            qml/HoverToolTip.qml
             qml/EmptyState.qml
             qml/ActionTextField.qml
             qml/ColorPickerPopup.qml

@@ -43,21 +43,29 @@ RowLayout {
     }
 
     ToolButton {
+        id: addBtn
         visible: root.showSubmitButton && field.text.trim().length > 0
         text: "✓"
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("Add")
         onClicked: root.accepted(field.text)
+
+        HoverToolTip {
+            text: qsTr("Add")
+            visible: addBtn.hovered && !addBtn.pressed
+        }
     }
 
     ToolButton {
+        id: clearBtn
         visible: root.showClearButton && field.text.length > 0
         text: "✕"
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("Clear")
         onClicked: {
             field.clear();
             root.cleared();
+        }
+
+        HoverToolTip {
+            text: qsTr("Clear")
+            visible: clearBtn.hovered && !clearBtn.pressed
         }
     }
 }

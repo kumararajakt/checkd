@@ -49,13 +49,17 @@ Page {
             spacing: Theme.mediumSpacing
 
             ToolButton {
+                id: showSidebarBtn
                 visible: !root.sidebarVisible
                 icon.name: "go-next-symbolic"
                 icon.color: Theme.textColor
                 display: AbstractButton.IconOnly
-                ToolTip.text: qsTr("Show Sidebar")
-                ToolTip.visible: hovered
                 onClicked: root.showSidebarRequested()
+
+                HoverToolTip {
+                    text: qsTr("Show Sidebar")
+                    visible: showSidebarBtn.hovered && !showSidebarBtn.pressed
+                }
             }
 
             Rectangle {
@@ -75,15 +79,19 @@ Page {
             }
 
             ToolButton {
+                id: addTaskBtn
                 icon.name: "list-add-symbolic"
                 icon.color: enabled ? Theme.textColor : Theme.mutedTextColor
                 display: AbstractButton.IconOnly
-                ToolTip.text: qsTr("Add Task")
-                ToolTip.visible: hovered
                 enabled: root.listsCount > 0 && root.selectedListIndex >= 0
                 checkable: true
                 checked: root.showAddTask
                 onClicked: root.showAddTask = checked
+
+                HoverToolTip {
+                    text: qsTr("Add Task")
+                    visible: addTaskBtn.hovered && !addTaskBtn.pressed
+                }
             }
         }
     }

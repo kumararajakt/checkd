@@ -152,8 +152,10 @@ ItemDelegate {
                 color: Theme.dangerColor
             }
 
-            ToolTip.text: qsTr("%1 overdue task(s)").arg(delegateItem.overdueCount)
-            ToolTip.visible: overdueHoverHandler.hovered
+            HoverToolTip {
+                text: qsTr("%1 overdue task(s)").arg(delegateItem.overdueCount)
+                visible: overdueHoverHandler.hovered
+            }
 
             HoverHandler {
                 id: overdueHoverHandler
@@ -172,8 +174,10 @@ ItemDelegate {
                 NumberAnimation { duration: 120 }
             }
 
-            ToolTip.text: qsTr("Delete")
-            ToolTip.visible: hovered
+            HoverToolTip {
+                text: qsTr("Delete")
+                visible: deleteBtn.hovered && !deleteBtn.pressed
+            }
 
             onClicked: delegateItem.removeThis()
         }

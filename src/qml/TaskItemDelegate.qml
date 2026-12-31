@@ -185,14 +185,18 @@ ItemDelegate {
             }
 
             ToolButton {
+                id: deleteTaskBtn
                 text: "✕"
                 flat: true
                 implicitWidth: 26
                 implicitHeight: 26
                 opacity: taskItemDelegate.hovered ? 1.0 : 0.45
-                ToolTip.text: qsTr("Delete")
-                ToolTip.visible: hovered
                 onClicked: taskItemDelegate.removeThis()
+
+                HoverToolTip {
+                    text: qsTr("Delete")
+                    visible: deleteTaskBtn.hovered && !deleteTaskBtn.pressed
+                }
             }
         }
 

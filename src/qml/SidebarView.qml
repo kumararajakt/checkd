@@ -107,12 +107,16 @@ Page {
             }
 
             ToolButton {
+                id: hideSidebarBtn
                 icon.name: "go-previous-symbolic"
                 icon.color: Theme.textColor
                 display: AbstractButton.IconOnly
-                ToolTip.text: qsTr("Hide Sidebar")
-                ToolTip.visible: hovered
                 onClicked: sidebarView.hideSidebarRequested()
+
+                HoverToolTip {
+                    text: qsTr("Hide Sidebar")
+                    visible: hideSidebarBtn.hovered && !hideSidebarBtn.pressed
+                }
             }
         }
     }
@@ -173,8 +177,10 @@ Page {
                         }
                     }
 
-                    ToolTip.text: qsTr("Choose color")
-                    ToolTip.visible: colorHover.hovered
+                    HoverToolTip {
+                        text: qsTr("Choose color")
+                        visible: colorHover.hovered
+                    }
                     HoverHandler { id: colorHover }
                 }
 
