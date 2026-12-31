@@ -25,6 +25,7 @@
 #endif
 
 #include "databasemanager.h"
+#include "taskschedule.h"
 
 NotificationManager &NotificationManager::instance()
 {
@@ -79,118 +80,12 @@ QDate NotificationManager::resolveCurrentOccurrenceDate(const QString &repeatJso
                                                         const QString &nextOccurrence,
                                                         const QString &dueDate)
 {
-    const QDate nextOccDate = QDate::fromString(nextOccurrence.trimmed(), QStringLiteral("yyyy-MM-dd"));
-    if (nextOccDate.isValid()) {
-        return nextOccDate;
-    }
-
-    QJsonObject obj;
-    const QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
-    if (doc.isObject()) {
-        obj = doc.object();
-    }
-
-    QString dateStr = obj.value(QStringLiteral("startDate")).toString().trimmed();
-    if (dateStr.isEmpty()) {
-        dateStr = obj.value(QStringLiteral("start")).toString().trimmed();
-    }
-    if (dateStr.isEmpty()) {
-        dateStr = dueDate.trimmed();
-    }
-
-    QDate baseDate = QDate::fromString(dateStr, QStringLiteral("yyyy-MM-dd"));
-    if (!baseDate.isValid()) {
-        baseDate = QDate::currentDate();
-    }
-
-    QString type = obj.value(QStringLiteral("type")).toString();
-    if (type.isEmpty()) {
-        type = obj.value(QStringLiteral("unit")).toString();
-    }
-    if (type == QLatin1String("week")) {
-        QJsonArray daysArr = obj.value(QStringLiteral("days")).toArray();
-        if (daysArr.isEmpty()) {
-            daysArr = obj.value(QStringLiteral("weekdays")).toArray();
-        }
-        if (!daysArr.isEmpty()) {
-            for (int offset = 0; offset < 7; ++offset) {
-                const QDate candidate = baseDate.addDays(offset);
-                const int jsDay = candidate.dayOfWeek() % 7;
-                for (const QJsonValue &v : std::as_const(daysArr)) {
-                    if (v.toInt(-1) == jsDay) {
-                        return candidate;
-                    }
-                }
-            }
-        }
-    }
-
-    return baseDate;
+    return TaskSchedule::resolveCurrentOccurrenceDate(repeatJson, nextOccurrence, dueDate);
 }
 
 QString NotificationManager::computeNextOccurrence(const QString &repeatJson, const QDate &fromDate)
 {
-    if (repeatJson.trimmed().isEmpty()) {
-        return QString();
-    }
-
-    QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
-    if (!doc.isObject()) {
-        return QString();
-    }
-
-    QJsonObject obj = doc.object();
-    QString type = obj.value(QStringLiteral("type")).toString();
-    if (type.isEmpty()) {
-        type = obj.value(QStringLiteral("unit")).toString();
-    }
-    int interval = obj.value(QStringLiteral("interval")).toInt(1);
-    if (interval < 1) {
-        interval = 1;
-    }
-
-    QDate baseDate = fromDate.isValid() ? fromDate : QDate::currentDate();
-    QDate nextDate = baseDate;
-
-    if (type == QLatin1String("day")) {
-        nextDate = baseDate.addDays(interval);
-    } else if (type == QLatin1String("week")) {
-        QJsonArray daysArr = obj.value(QStringLiteral("days")).toArray();
-        if (daysArr.isEmpty()) {
-            daysArr = obj.value(QStringLiteral("weekdays")).toArray();
-        }
-
-        if (!daysArr.isEmpty()) {
-            QList<int> targetDays;
-            for (const QJsonValue &v : daysArr) {
-                targetDays << v.toInt();
-            }
-
-            bool found = false;
-            for (int offset = 1; offset <= 7 * interval; ++offset) {
-                QDate test = baseDate.addDays(offset);
-                int jsDay = (test.dayOfWeek() % 7); // Mon=1..Sat=6, Sun=0
-                if (targetDays.contains(jsDay)) {
-                    nextDate = test;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                nextDate = baseDate.addDays(7 * interval);
-            }
-        } else {
-            nextDate = baseDate.addDays(7 * interval);
-        }
-    } else if (type == QLatin1String("month")) {
-        nextDate = baseDate.addMonths(interval);
-    } else if (type == QLatin1String("year")) {
-        nextDate = baseDate.addYears(interval);
-    } else {
-        nextDate = baseDate.addDays(1);
-    }
-
-    return nextDate.toString(QStringLiteral("yyyy-MM-dd"));
+    return TaskSchedule::computeNextOccurrence(repeatJson, fromDate);
 }
 
 void NotificationManager::updateNotifiedKey(const QString &taskId, const QString &notifiedKey, qint64 nowMs)
@@ -424,6 +319,7 @@ void NotificationManager::markTaskCompleted(const QString &taskId)
     QSqlDatabase::removeDatabase(connName);
 
     Q_EMIT DatabaseManager::instance().tasksChanged();
+    Q_EMIT DatabaseManager::instance().localDataChanged();
     Q_EMIT taskStateChanged();
 }
 

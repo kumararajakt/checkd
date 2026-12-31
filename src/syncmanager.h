@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QDateTime>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 #include <QQmlEngine>
 #include "googlecalendarservice.h"
@@ -41,6 +42,7 @@ public:
     Q_INVOKABLE void signIn();
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void sync();
+    Q_INVOKABLE void scheduleSync();
 
 Q_SIGNALS:
     void signedInChanged();
@@ -57,7 +59,10 @@ private:
     void runSyncWorkflow();
 
     GoogleCalendarService m_calendarService;
+    QTimer m_debounceTimer;
+    QTimer m_periodicTimer;
     bool m_syncing = false;
+    bool m_syncPending = false;
     QString m_lastSyncTime;
     QString m_lastError;
 };

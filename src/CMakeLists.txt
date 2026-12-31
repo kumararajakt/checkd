@@ -5,6 +5,7 @@ add_library(checkd_core STATIC
     sidebarlistmodel.h
     tasklistmodel.cpp
     tasklistmodel.h
+    taskschedule.h
     taskfilterproxymodel.cpp
     taskfilterproxymodel.h
     systemtray.cpp

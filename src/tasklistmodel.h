@@ -32,7 +32,8 @@ public:
         NextOccurrenceRole,
         OccurrenceIndexRole,
         NotifiedKeyRole,
-        TaskIdRole
+        TaskIdRole,
+        IsOverdueRole
     };
     Q_ENUM(TaskRoles)
 
@@ -72,6 +73,7 @@ Q_SIGNALS:
     void countChanged();
 
 public Q_SLOTS:
+    void select() override;
     bool getResults(const AsyncSql::QueryResult &result) override;
 
 protected:

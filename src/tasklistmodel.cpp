@@ -2,15 +2,18 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QPointer>
 #include <QSqlError>
 #include <QSqlField>
 #include <QSqlQuery>
+#include <QTimer>
 #include <QUuid>
 
 #include "asyncsql/databaseexception.h"
 #include "databasemanager.h"
 #include "notificationmanager.h"
 #include "syncmanager.h"
+#include "taskschedule.h"
 
 using namespace AsyncSql;
 
@@ -25,6 +28,15 @@ TaskListModel::TaskListModel(QObject *parent)
     connect(this, &QAbstractItemModel::rowsRemoved, this, &TaskListModel::countChanged);
     connect(&NotificationManager::instance(), &NotificationManager::taskStateChanged, this, &TaskListModel::reload);
     connect(&SyncManager::instance(), &SyncManager::dataReloadRequested, this, &TaskListModel::reload);
+
+    auto *overdueTimer = new QTimer(this);
+    overdueTimer->setInterval(60 * 1000);
+    connect(overdueTimer, &QTimer::timeout, this, [this]() {
+        if (!records_.isEmpty()) {
+            Q_EMIT dataChanged(index(0, 0), index(records_.count() - 1, 0), { IsOverdueRole });
+        }
+    });
+    overdueTimer->start();
 }
 
 void TaskListModel::onInit(QSqlDatabase &db)
@@ -57,9 +69,73 @@ void TaskListModel::setListId(const QString &id)
     }
 
     setTable(QStringLiteral("tasks"));
-    const QString escapedListId = QString(m_listId).replace(QLatin1Char('\''), QStringLiteral("''"));
-    setSelectQuery(QStringLiteral("SELECT * FROM tasks WHERE list_id = '%1' ORDER BY position ASC").arg(escapedListId));
     select();
+}
+
+void TaskListModel::select()
+{
+    if (m_listId.isEmpty()) {
+        beginResetModel();
+        records_.clear();
+        originalRecords_.clear();
+        m_repeatRuleCache.clear();
+        endResetModel();
+        Q_EMIT selected(true);
+        return;
+    }
+
+    setBusy(true);
+    const QString targetListId = m_listId;
+    QPointer<TaskListModel> guard(this);
+
+    QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
+    request.setCustomOperation([guard, targetListId](QSqlDatabase db) {
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT * FROM tasks WHERE list_id = ? ORDER BY position ASC"));
+        q.addBindValue(targetListId);
+
+        QList<QSqlRecord> fetched;
+        QSqlRecord emptyRec;
+        QSqlError err;
+        const bool ok = q.exec();
+        if (ok) {
+            emptyRec = q.record();
+            while (q.next()) {
+                fetched.append(q.record());
+            }
+        } else {
+            err = q.lastError();
+        }
+
+        if (!guard) {
+            return;
+        }
+        QMetaObject::invokeMethod(guard, [guard, targetListId, ok, fetched = std::move(fetched), emptyRec, err]() {
+            if (!guard) {
+                return;
+            }
+            if (guard->m_listId != targetListId) {
+                guard->setBusy(false);
+                return;
+            }
+            if (ok) {
+                guard->beginResetModel();
+                guard->emptyRecord_ = emptyRec;
+                guard->records_ = fetched;
+                guard->originalRecords_ = fetched;
+                guard->endResetModel();
+                guard->setBusy(false);
+                Q_EMIT guard->countChanged();
+                Q_EMIT guard->selected(true);
+            } else {
+                guard->setLastError(err);
+                guard->setBusy(false);
+                Q_EMIT guard->selected(false);
+            }
+        }, Qt::QueuedConnection);
+    });
+
+    Q_EMIT execute(request);
 }
 
 QHash<int, QByteArray> TaskListModel::roleNames() const
@@ -81,7 +157,8 @@ QHash<int, QByteArray> TaskListModel::roleNames() const
         { IsCompletedRole, "isCompleted" },
         { NextOccurrenceRole, "next_occurrence" },
         { OccurrenceIndexRole, "occurrence_index" },
-        { NotifiedKeyRole, "notified_key" }
+        { NotifiedKeyRole, "notified_key" },
+        { IsOverdueRole, "isOverdue" }
     };
     return roles;
 }
@@ -183,6 +260,16 @@ QVariant TaskListModel::data(const QModelIndex &index, int role) const
         return rec.value(QStringLiteral("occurrence_index"));
     case NotifiedKeyRole:
         return rec.value(QStringLiteral("notified_key"));
+    case IsOverdueRole: {
+        if (rec.value(QStringLiteral("completed")).toInt() != 0) {
+            return false;
+        }
+        return TaskSchedule::isTaskOverdue(
+            rec.value(QStringLiteral("due_date")).toString(),
+            rec.value(QStringLiteral("due_time")).toString(),
+            rec.value(QStringLiteral("repeat_json")).toString(),
+            rec.value(QStringLiteral("next_occurrence")).toString());
+    }
     default:
         return AsyncSqlListModel::data(index, role);
     }
@@ -253,8 +340,15 @@ QVariantMap TaskListModel::get(int row) const
         repeatRule = formatRepeatSummary(rec.value(QStringLiteral("repeat_json")).toString());
     }
     map.insert(QStringLiteral("repeatRule"), repeatRule);
-    map.insert(QStringLiteral("isCompleted"), rec.value(QStringLiteral("completed")).toInt() != 0);
-    map.insert(QStringLiteral("completed"), rec.value(QStringLiteral("completed")).toInt() != 0);
+    const bool completedVal = rec.value(QStringLiteral("completed")).toInt() != 0;
+    map.insert(QStringLiteral("isCompleted"), completedVal);
+    map.insert(QStringLiteral("completed"), completedVal);
+    map.insert(QStringLiteral("isOverdue"),
+               !completedVal && TaskSchedule::isTaskOverdue(
+                   rec.value(QStringLiteral("due_date")).toString(),
+                   rec.value(QStringLiteral("due_time")).toString(),
+                   rec.value(QStringLiteral("repeat_json")).toString(),
+                   rec.value(QStringLiteral("next_occurrence")).toString()));
     map.insert(QStringLiteral("position"), rec.value(QStringLiteral("position")));
     map.insert(QStringLiteral("updated_at"), rec.value(QStringLiteral("updated_at")));
     map.insert(QStringLiteral("updatedAt"), rec.value(QStringLiteral("updated_at")));
@@ -391,6 +485,7 @@ void TaskListModel::addTask(const QString &title,
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -440,6 +535,7 @@ void TaskListModel::setTitle(int row, const QString &title)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -489,6 +585,7 @@ void TaskListModel::setDescription(int row, const QString &description)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -511,7 +608,7 @@ void TaskListModel::setDueDate(int row, const QString &dueDate)
     originalRecords_ = records_;
 
     const QModelIndex idx = index(row, 0);
-    Q_EMIT dataChanged(idx, idx, { DueDateRole, UpdatedAtRole });
+    Q_EMIT dataChanged(idx, idx, { DueDateRole, IsOverdueRole, UpdatedAtRole });
 
     QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
     request.setCustomOperation([id, listId, dueDate, now](QSqlDatabase db) {
@@ -538,6 +635,7 @@ void TaskListModel::setDueDate(int row, const QString &dueDate)
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -560,7 +658,7 @@ void TaskListModel::setDueTime(int row, const QString &dueTime)
     originalRecords_ = records_;
 
     const QModelIndex idx = index(row, 0);
-    Q_EMIT dataChanged(idx, idx, { DueTimeRole, UpdatedAtRole });
+    Q_EMIT dataChanged(idx, idx, { DueTimeRole, IsOverdueRole, UpdatedAtRole });
 
     QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
     request.setCustomOperation([id, listId, dueTime, now](QSqlDatabase db) {
@@ -587,6 +685,7 @@ void TaskListModel::setDueTime(int row, const QString &dueTime)
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -638,6 +737,7 @@ void TaskListModel::setCompleted(int row, bool completed)
             NotifiedKeyRole,
             CompletedRole,
             IsCompletedRole,
+            IsOverdueRole,
             UpdatedAtRole
         });
 
@@ -672,6 +772,7 @@ void TaskListModel::setCompleted(int row, bool completed)
                 throw DatabaseException(sq.lastError());
             }
             QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
         });
 
         Q_EMIT execute(request);
@@ -686,7 +787,7 @@ void TaskListModel::setCompleted(int row, bool completed)
     originalRecords_ = records_;
 
     const QModelIndex idx = index(row, 0);
-    Q_EMIT dataChanged(idx, idx, { CompletedRole, IsCompletedRole, UpdatedAtRole });
+    Q_EMIT dataChanged(idx, idx, { CompletedRole, IsCompletedRole, IsOverdueRole, UpdatedAtRole });
 
     QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
     request.setCustomOperation([id, listId, completedInt, now](QSqlDatabase db) {
@@ -713,6 +814,7 @@ void TaskListModel::setCompleted(int row, bool completed)
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -743,7 +845,7 @@ void TaskListModel::setRepeat(int row, const QString &repeatRule, const QString 
     }
 
     const QModelIndex idx = index(row, 0);
-    Q_EMIT dataChanged(idx, idx, { RepeatJsonRole, RepeatConfigRole, RepeatRuleRole, UpdatedAtRole });
+    Q_EMIT dataChanged(idx, idx, { RepeatJsonRole, RepeatConfigRole, RepeatRuleRole, IsOverdueRole, UpdatedAtRole });
 
     QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
     request.setCustomOperation([id, listId, repeatJson, now](QSqlDatabase db) {
@@ -770,6 +872,7 @@ void TaskListModel::setRepeat(int row, const QString &repeatRule, const QString 
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -815,6 +918,7 @@ bool TaskListModel::remove(int row)
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -875,6 +979,7 @@ void TaskListModel::move(int from, int to)
             sq.addBindValue(now);
             sq.exec();
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -965,6 +1070,7 @@ bool TaskListModel::moveToList(int row, const QString &targetListId)
             throw DatabaseException(sq.lastError());
         }
         QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::tasksChanged, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -1013,7 +1119,7 @@ void TaskListModel::reload()
 bool TaskListModel::getResults(const AsyncSql::QueryResult &result)
 {
     const bool ok = AsyncSqlListModel::getResults(result);
-    if (ok) {
+    if (ok && result.getRequestType() == QueryRequest::Select) {
         Q_EMIT countChanged();
     }
     return ok;

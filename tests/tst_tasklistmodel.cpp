@@ -25,6 +25,7 @@ private Q_SLOTS:
     void testDeleteTask();
     void testTaskFilterProxyModel();
     void testCompleteRepeatingTaskAdvancesOccurrence();
+    void testIsOverdueRoleAndSchemaVersion();
     void testMoveToList();
 
 private:
@@ -276,6 +277,48 @@ void TestTaskListModel::testCompleteRepeatingTaskAdvancesOccurrence()
     QCOMPARE(model2.data(idx2, TaskListModel::DueDateRole).toString(), QStringLiteral("2026-10-22"));
     QCOMPARE(model2.data(idx2, TaskListModel::OccurrenceIndexRole).toLongLong(), 1);
 
+    model.remove(0);
+    QTest::qWait(100);
+}
+
+void TestTaskListModel::testIsOverdueRoleAndSchemaVersion()
+{
+    QCOMPARE(DatabaseManager::instance().schemaVersion(), DatabaseManager::kSchemaVersion);
+
+    TaskListModel model;
+    QSignalSpy selectSpy(&model, &AsyncSql::AsyncSqlBaseModel::selected);
+    model.setListId(m_listId);
+    QVERIFY(selectSpy.wait(3000));
+
+    const QString yesterday = QDate::currentDate().addDays(-1).toString(QStringLiteral("yyyy-MM-dd"));
+    const QString tomorrow = QDate::currentDate().addDays(1).toString(QStringLiteral("yyyy-MM-dd"));
+
+    model.addTask(QStringLiteral("Past Due"), QString(), yesterday);
+    model.addTask(QStringLiteral("Future Due"), QString(), tomorrow);
+    const QString pastRepeat = QStringLiteral("{\"type\":\"day\",\"interval\":1,\"startDate\":\"%1\"}").arg(yesterday);
+    model.addTask(QStringLiteral("Past Repeat"), QString(), QString(), QString(), pastRepeat);
+
+    QCOMPARE(model.data(model.index(0, 0), TaskListModel::IsOverdueRole).toBool(), true);
+    QCOMPARE(model.data(model.index(1, 0), TaskListModel::IsOverdueRole).toBool(), false);
+    QCOMPARE(model.data(model.index(2, 0), TaskListModel::IsOverdueRole).toBool(), true);
+    QCOMPARE(model.get(0).value(QStringLiteral("isOverdue")).toBool(), true);
+
+    // Completing the past-due task clears overdue
+    model.setCompleted(0, true);
+    QCOMPARE(model.data(model.index(0, 0), TaskListModel::IsOverdueRole).toBool(), false);
+
+    // Verify SidebarListModel async overdue count reflects the remaining overdue repeating task
+    QTest::qWait(100);
+    SidebarListModel listModel;
+    QSignalSpy listSpy(&listModel, &AsyncSql::AsyncSqlBaseModel::selected);
+    QVERIFY(listSpy.wait(3000));
+    QTest::qWait(150);
+    QCOMPARE(listModel.data(listModel.index(0, 0), SidebarListModel::OverdueCountRole).toInt(), 1);
+    QCOMPARE(listModel.data(listModel.index(0, 0), SidebarListModel::HasOverdueRole).toBool(), true);
+
+    // Clean up
+    model.remove(2);
+    model.remove(1);
     model.remove(0);
     QTest::qWait(100);
 }

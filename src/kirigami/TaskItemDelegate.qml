@@ -15,6 +15,7 @@ QQC2.ItemDelegate {
     required property string dueDate
     required property string dueTime
     required property bool isCompleted
+    required property bool isOverdue
     required property string repeatRule
     required property string repeatConfig
     required property int index
@@ -61,30 +62,6 @@ QQC2.ItemDelegate {
             taskItemDelegate.setModelProperty("title", newText);
         }
         taskItemDelegate.isEditing = false;
-    }
-
-    function isOverdue(dueDateStr: string, dueTimeStr: string): bool {
-        if (!dueDateStr || dueDateStr.length === 0) {
-            return false;
-        }
-        let parts = dueDateStr.split("-");
-        if (parts.length !== 3) {
-            return false;
-        }
-        let year = parseInt(parts[0], 10);
-        let month = parseInt(parts[1], 10) - 1;
-        let day = parseInt(parts[2], 10);
-        let hours = 23;
-        let minutes = 59;
-        if (dueTimeStr && dueTimeStr.length > 0) {
-            let tParts = dueTimeStr.split(":");
-            if (tParts.length >= 2) {
-                hours = parseInt(tParts[0], 10);
-                minutes = parseInt(tParts[1], 10);
-            }
-        }
-        let dueDateTime = new Date(year, month, day, hours, minutes, 0);
-        return dueDateTime.getTime() < Date.now();
     }
 
     function getRepeatDueInfo(): var {
@@ -278,7 +255,7 @@ QQC2.ItemDelegate {
                 id: dueChip
 
                 readonly property var repeatDueInfo: taskItemDelegate.repeatRule !== "" ? taskItemDelegate.getRepeatDueInfo() : null
-                readonly property bool isOverdue: !taskItemDelegate.isCompleted && (repeatDueInfo ? Boolean(repeatDueInfo.isOverdue) : taskItemDelegate.isOverdue(taskItemDelegate.dueDate, taskItemDelegate.dueTime))
+                readonly property bool isOverdue: taskItemDelegate.isOverdue
 
                 text: {
                     if (taskItemDelegate.repeatRule !== "" && repeatDueInfo) {

@@ -9,44 +9,78 @@ SettingsCard {
     visible: SyncManager.available
     title: qsTr("Google Sync")
 
-    RowLayout {
+    ColumnLayout {
         Layout.fillWidth: true
-        spacing: Theme.mediumSpacing
+        spacing: Theme.smallSpacing
 
-        ColumnLayout {
+        RowLayout {
             Layout.fillWidth: true
-            spacing: Theme.tinySpacing
+            spacing: Theme.mediumSpacing
 
-            Label {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: qsTr("Google Calendar Sync")
-                font.pixelSize: Theme.bodyFontSize
-                font.bold: true
-                elide: Text.ElideRight
+                spacing: Theme.tinySpacing
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Google Calendar Sync")
+                    font.pixelSize: Theme.bodyFontSize
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: {
+                        if (!SyncManager.signedIn) {
+                            return qsTr("Sync your lists and tasks with Google Calendar");
+                        }
+                        const account = SyncManager.accountEmail !== ""
+                                        ? SyncManager.accountEmail
+                                        : qsTr("Connected");
+                        if (SyncManager.syncing) {
+                            return qsTr("%1 · Syncing…").arg(account);
+                        }
+                        if (SyncManager.lastSyncTime !== "") {
+                            return qsTr("%1 · Last synced %2").arg(account, SyncManager.lastSyncTime);
+                        }
+                        return account;
+                    }
+                    font.pixelSize: Theme.smallFontSize
+                    color: Theme.mutedTextColor
+                }
             }
 
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: SyncManager.signedIn
-                      ? (SyncManager.accountEmail !== "" ? SyncManager.accountEmail : qsTr("Connected"))
-                      : qsTr("Sync your lists and tasks with Google Calendar")
-                font.pixelSize: Theme.smallFontSize
-                color: Theme.mutedTextColor
+            Button {
+                visible: !SyncManager.signedIn
+                text: qsTr("Sign In")
+                highlighted: true
+                onClicked: SyncManager.signIn()
+            }
+
+            Button {
+                visible: SyncManager.signedIn
+                text: SyncManager.syncing ? qsTr("Syncing…") : qsTr("Sync Now")
+                enabled: !SyncManager.syncing
+                onClicked: SyncManager.sync()
+            }
+
+            Button {
+                visible: SyncManager.signedIn
+                text: qsTr("Sign Out")
+                enabled: !SyncManager.syncing
+                onClicked: SyncManager.signOut()
             }
         }
 
-        Button {
-            visible: !SyncManager.signedIn
-            text: qsTr("Sign In")
-            highlighted: true
-            onClicked: SyncManager.signIn()
-        }
-
-        Button {
-            visible: SyncManager.signedIn
-            text: qsTr("Sign Out")
-            onClicked: SyncManager.signOut()
+        Label {
+            visible: SyncManager.lastError !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: SyncManager.lastError
+            font.pixelSize: Theme.smallFontSize
+            color: Theme.dangerColor
         }
     }
 }

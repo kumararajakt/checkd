@@ -32,6 +32,25 @@ SyncManager::SyncManager(QObject *parent)
         Q_EMIT lastErrorChanged();
     });
 
+    m_debounceTimer.setSingleShot(true);
+    m_debounceTimer.setInterval(5000);
+    connect(&m_debounceTimer, &QTimer::timeout, this, [this]() {
+        if (isAvailable() && isSignedIn() && !m_syncing) {
+            sync();
+        }
+    });
+
+    m_periodicTimer.setInterval(15 * 60 * 1000);
+    connect(&m_periodicTimer, &QTimer::timeout, this, [this]() {
+        if (isAvailable() && isSignedIn() && !m_syncing) {
+            sync();
+        }
+    });
+    m_periodicTimer.start();
+
+    connect(&DatabaseManager::instance(), &DatabaseManager::localDataChanged,
+            this, &SyncManager::scheduleSync);
+
     loadSyncState();
 }
 
@@ -128,6 +147,8 @@ void SyncManager::signIn()
 
 void SyncManager::signOut()
 {
+    m_debounceTimer.stop();
+    m_syncPending = false;
     GoogleAuth::instance().signOut();
     m_lastSyncTime.clear();
     Q_EMIT lastSyncTimeChanged();
@@ -135,11 +156,25 @@ void SyncManager::signOut()
     Q_EMIT lastErrorChanged();
 }
 
+void SyncManager::scheduleSync()
+{
+    if (!isAvailable() || !isSignedIn()) {
+        return;
+    }
+    if (m_syncing) {
+        m_syncPending = true;
+        return;
+    }
+    m_debounceTimer.start();
+}
+
 void SyncManager::sync()
 {
     if (m_syncing) {
         return;
     }
+    m_debounceTimer.stop();
+    m_syncPending = false;
     if (!isAvailable()) {
         m_lastError = tr("Google Sync is not configured.");
         Q_EMIT lastErrorChanged();
@@ -340,6 +375,10 @@ void SyncManager::runSyncWorkflow()
                         Q_EMIT syncFinished(true, tr("Sync completed successfully."));
                         Q_EMIT DatabaseManager::instance().tasksChanged();
                         Q_EMIT dataReloadRequested();
+                        if (m_syncPending) {
+                            m_syncPending = false;
+                            scheduleSync();
+                        }
                         return;
                     }
 

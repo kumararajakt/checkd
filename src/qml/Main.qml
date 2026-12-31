@@ -41,8 +41,28 @@ ApplicationWindow {
 
         Platform.Menu {
             title: qsTr("&Edit")
-            Platform.MenuItem { text: qsTr("Undo") }
-            Platform.MenuItem { text: qsTr("Redo") }
+            Platform.MenuItem {
+                text: qsTr("Undo")
+                enabled: root.activeFocusItem !== null
+                         && typeof root.activeFocusItem.undo === "function"
+                         && Boolean(root.activeFocusItem.canUndo)
+                onTriggered: {
+                    if (root.activeFocusItem && typeof root.activeFocusItem.undo === "function") {
+                        root.activeFocusItem.undo();
+                    }
+                }
+            }
+            Platform.MenuItem {
+                text: qsTr("Redo")
+                enabled: root.activeFocusItem !== null
+                         && typeof root.activeFocusItem.redo === "function"
+                         && Boolean(root.activeFocusItem.canRedo)
+                onTriggered: {
+                    if (root.activeFocusItem && typeof root.activeFocusItem.redo === "function") {
+                        root.activeFocusItem.redo();
+                    }
+                }
+            }
         }
 
         Platform.Menu {

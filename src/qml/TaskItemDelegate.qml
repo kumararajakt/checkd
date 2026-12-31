@@ -14,6 +14,7 @@ ItemDelegate {
     required property string dueDate
     required property string dueTime
     required property bool isCompleted
+    required property bool isOverdue
     required property string repeatRule
     required property string repeatConfig
     required property int index
@@ -61,32 +62,6 @@ ItemDelegate {
         }
         taskItemDelegate.isEditing = false;
     }
-
-    function isOverdue(dueDateStr, dueTimeStr) {
-        if (!dueDateStr || dueDateStr.length === 0) {
-            return false;
-        }
-        const parts = dueDateStr.split("-");
-        if (parts.length !== 3) {
-            return false;
-        }
-        const year = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const day = parseInt(parts[2], 10);
-        let hours = 23;
-        let minutes = 59;
-        if (dueTimeStr && dueTimeStr.length > 0) {
-            const tParts = dueTimeStr.split(":");
-            if (tParts.length >= 2) {
-                hours = parseInt(tParts[0], 10);
-                minutes = parseInt(tParts[1], 10);
-            }
-        }
-        const dueDateTime = new Date(year, month, day, hours, minutes, 0);
-        return dueDateTime.getTime() < Date.now();
-    }
-
-    readonly property bool overdueNow: !taskItemDelegate.isCompleted && isOverdue(taskItemDelegate.dueDate, taskItemDelegate.dueTime)
 
     width: parentView ? parentView.width : implicitWidth
     padding: Theme.mediumSpacing
@@ -181,15 +156,18 @@ ItemDelegate {
                               ? (taskItemDelegate.dueDate + " " + taskItemDelegate.dueTime)
                               : taskItemDelegate.dueDate
                         font.pixelSize: Theme.smallFontSize
-                        color: taskItemDelegate.overdueNow ? Theme.dangerColor : Theme.mutedTextColor
-                        font.bold: taskItemDelegate.overdueNow
+                        color: taskItemDelegate.isOverdue ? Theme.dangerColor : Theme.mutedTextColor
+                        font.bold: taskItemDelegate.isOverdue
                     }
 
                     Label {
                         visible: taskItemDelegate.repeatRule !== ""
                         text: "↻ " + taskItemDelegate.repeatRule
                         font.pixelSize: Theme.smallFontSize
-                        color: Theme.mutedTextColor
+                        color: (taskItemDelegate.dueDate === "" && taskItemDelegate.isOverdue)
+                               ? Theme.dangerColor
+                               : Theme.mutedTextColor
+                        font.bold: taskItemDelegate.dueDate === "" && taskItemDelegate.isOverdue
                     }
                 }
             }

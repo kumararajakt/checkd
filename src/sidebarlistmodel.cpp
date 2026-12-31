@@ -1,18 +1,16 @@
 #include "sidebarlistmodel.h"
 #include "databasemanager.h"
 #include "syncmanager.h"
+#include "taskschedule.h"
 
 #include <QDate>
 #include <QDateTime>
 #include <QDebug>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QPointer>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlField>
 #include <QSqlQuery>
-#include <QTime>
 #include <QTimer>
 #include <QUuid>
 
@@ -245,6 +243,7 @@ void SidebarListModel::addList(const QString &name, const QString &color)
             qWarning() << "Failed to insert sync_link for list:" << sq.lastError().text();
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -292,6 +291,7 @@ void SidebarListModel::renameList(int row, const QString &name)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -339,6 +339,7 @@ void SidebarListModel::setListColor(int row, const QString &color)
         if (!sq.exec()) {
             throw DatabaseException(sq.lastError());
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -404,6 +405,7 @@ bool SidebarListModel::remove(int row)
             stq.addBindValue(now);
             stq.exec();
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
@@ -462,92 +464,11 @@ void SidebarListModel::move(int from, int to)
             sq.addBindValue(now);
             sq.exec();
         }
+        QMetaObject::invokeMethod(&DatabaseManager::instance(), &DatabaseManager::localDataChanged, Qt::QueuedConnection);
     });
 
     Q_EMIT execute(request);
 }
-
-namespace {
-bool isDateTimeOverdue(const QDate &date, const QString &timeStr, const QDateTime &now)
-{
-    if (!date.isValid()) {
-        return false;
-    }
-    if (timeStr.trimmed().isEmpty()) {
-        return date < now.date();
-    }
-    QTime time = QTime::fromString(timeStr.trimmed(), QStringLiteral("hh:mm"));
-    if (!time.isValid()) {
-        time = QTime::fromString(timeStr.trimmed(), QStringLiteral("h:mm"));
-    }
-    if (!time.isValid()) {
-        return date < now.date();
-    }
-    return QDateTime(date, time) < now;
-}
-
-bool isTaskOverdue(const QString &dueDateStr,
-                   const QString &dueTimeStr,
-                   const QString &repeatJson,
-                   const QString &nextOccurrence,
-                   const QDateTime &now)
-{
-    if (!repeatJson.trimmed().isEmpty()) {
-        const QJsonDocument doc = QJsonDocument::fromJson(repeatJson.toUtf8());
-        if (doc.isObject()) {
-            const QJsonObject obj = doc.object();
-            const QString type = obj.value(QStringLiteral("type")).toString();
-            if (!type.isEmpty()) {
-                QString dateStr = nextOccurrence.trimmed();
-                if (dateStr.isEmpty()) {
-                    dateStr = obj.value(QStringLiteral("startDate")).toString().trimmed();
-                }
-                if (dateStr.isEmpty()) {
-                    dateStr = dueDateStr.trimmed();
-                }
-
-                QDate occDate = QDate::fromString(dateStr, QStringLiteral("yyyy-MM-dd"));
-                if (!occDate.isValid()) {
-                    return false;
-                }
-
-                if (nextOccurrence.trimmed().isEmpty() && type == QStringLiteral("week")) {
-                    const QJsonArray days = obj.value(QStringLiteral("days")).toArray();
-                    if (!days.isEmpty()) {
-                        for (int offset = 0; offset < 7; ++offset) {
-                            const QDate candidate = occDate.addDays(offset);
-                            const int jsDay = candidate.dayOfWeek() % 7;
-                            bool match = false;
-                            for (const QJsonValue &v : days) {
-                                if (v.toInt(-1) == jsDay) {
-                                    match = true;
-                                    break;
-                                }
-                            }
-                            if (match) {
-                                occDate = candidate;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                QString timeStr = obj.value(QStringLiteral("time")).toString().trimmed();
-                if (timeStr.isEmpty()) {
-                    timeStr = dueTimeStr.trimmed();
-                }
-                return isDateTimeOverdue(occDate, timeStr, now);
-            }
-        }
-    }
-
-    if (dueDateStr.trimmed().isEmpty()) {
-        return false;
-    }
-    const QDate dueDate = QDate::fromString(dueDateStr.trimmed(), QStringLiteral("yyyy-MM-dd"));
-    return isDateTimeOverdue(dueDate, dueTimeStr, now);
-}
-} // namespace
 
 void SidebarListModel::reload()
 {
@@ -556,50 +477,58 @@ void SidebarListModel::reload()
 
 void SidebarListModel::refreshOverdueCounts()
 {
-    const QString dbPath = DatabaseManager::instance().databasePath();
-    if (dbPath.isEmpty()) {
+    if (DatabaseManager::instance().databasePath().isEmpty()) {
         return;
     }
 
-    QHash<QString, int> newCounts;
-    const QString connName = QStringLiteral("checkd_sidebar_overdue_%1").arg(reinterpret_cast<quintptr>(this));
-    {
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
-        db.setDatabaseName(dbPath);
-        if (db.open()) {
-            QSqlQuery q(db);
-            if (q.exec(QStringLiteral(
-                    "SELECT list_id, due_date, due_time, repeat_json, next_occurrence "
-                    "FROM tasks WHERE completed = 0"))) {
-                const QDateTime now = QDateTime::currentDateTime();
-                while (q.next()) {
-                    const QString listId = q.value(0).toString();
-                    const QString dueDate = q.value(1).toString();
-                    const QString dueTime = q.value(2).toString();
-                    const QString repeatJson = q.value(3).toString();
-                    const QString nextOcc = q.value(4).toString();
-                    if (isTaskOverdue(dueDate, dueTime, repeatJson, nextOcc, now)) {
-                        newCounts[listId] = newCounts.value(listId, 0) + 1;
-                    }
+    QPointer<SidebarListModel> guard(this);
+    QueryRequest request(this, QString(), tableName_, QueryRequest::CustomOperation);
+    request.setCustomOperation([guard](QSqlDatabase db) {
+        QHash<QString, int> newCounts;
+        QSqlQuery q(db);
+        if (q.exec(QStringLiteral(
+                "SELECT list_id, due_date, due_time, repeat_json, next_occurrence "
+                "FROM tasks WHERE completed = 0"))) {
+            const QDateTime now = QDateTime::currentDateTime();
+            while (q.next()) {
+                const QString listId = q.value(0).toString();
+                if (TaskSchedule::isTaskOverdue(
+                        q.value(1).toString(),
+                        q.value(2).toString(),
+                        q.value(3).toString(),
+                        q.value(4).toString(),
+                        now)) {
+                    newCounts[listId] = newCounts.value(listId, 0) + 1;
                 }
             }
-            db.close();
         }
-    }
-    QSqlDatabase::removeDatabase(connName);
 
-    if (newCounts != m_overdueCounts) {
-        m_overdueCounts = newCounts;
-        if (!records_.isEmpty()) {
-            Q_EMIT dataChanged(index(0, 0), index(records_.count() - 1, 0), { OverdueCountRole, HasOverdueRole });
+        if (!guard) {
+            return;
         }
-    }
+        QMetaObject::invokeMethod(guard, [guard, newCounts = std::move(newCounts)]() {
+            if (!guard) {
+                return;
+            }
+            if (newCounts != guard->m_overdueCounts) {
+                guard->m_overdueCounts = newCounts;
+                if (!guard->records_.isEmpty()) {
+                    Q_EMIT guard->dataChanged(
+                        guard->index(0, 0),
+                        guard->index(guard->records_.count() - 1, 0),
+                        { OverdueCountRole, HasOverdueRole });
+                }
+            }
+        }, Qt::QueuedConnection);
+    });
+
+    Q_EMIT execute(request);
 }
 
 bool SidebarListModel::getResults(const AsyncSql::QueryResult &result)
 {
     const bool ok = AsyncSqlListModel::getResults(result);
-    if (ok) {
+    if (ok && result.getRequestType() == QueryRequest::Select) {
         Q_EMIT countChanged();
         refreshOverdueCounts();
     }

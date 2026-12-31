@@ -22,6 +22,29 @@ DatabaseManager::DatabaseManager(QObject *parent) : QObject(parent) {}
 
 QString DatabaseManager::databasePath() const { return m_databasePath; }
 
+int DatabaseManager::schemaVersion() const {
+  if (m_databasePath.isEmpty()) {
+    return 0;
+  }
+
+  int version = 0;
+  const QString connName = QStringLiteral("schema_version_check_conn");
+  {
+    QSqlDatabase db =
+        QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
+    db.setDatabaseName(m_databasePath);
+    if (db.open()) {
+      QSqlQuery q(db);
+      if (q.exec(QStringLiteral("PRAGMA user_version;")) && q.next()) {
+        version = q.value(0).toInt();
+      }
+      db.close();
+    }
+  }
+  QSqlDatabase::removeDatabase(connName);
+  return version;
+}
+
 QString DatabaseManager::resolveDatabasePath(const QString &customPath) const {
   if (!customPath.isEmpty()) {
     return customPath;
@@ -82,7 +105,36 @@ bool DatabaseManager::initSchema(const QString &path) {
       qWarning() << "Failed to enable WAL mode:" << q.lastError().text();
     }
 
-    const QString schema = QStringLiteral(
+    int currentVersion = 0;
+    if (q.exec(QStringLiteral("PRAGMA user_version;")) && q.next()) {
+      currentVersion = q.value(0).toInt();
+    }
+
+    if (!runMigrations(db, currentVersion)) {
+      db.close();
+      QSqlDatabase::removeDatabase(connName);
+      return false;
+    }
+
+    db.close();
+  }
+  QSqlDatabase::removeDatabase(connName);
+  return true;
+}
+
+bool DatabaseManager::runMigrations(QSqlDatabase &db, int currentVersion) {
+  if (currentVersion >= kSchemaVersion) {
+    return true;
+  }
+
+  if (currentVersion < 1) {
+    if (!db.transaction()) {
+      qWarning() << "Failed to start schema v1 transaction:"
+                 << db.lastError().text();
+      return false;
+    }
+
+    const QString schemaV1 = QStringLiteral(
         "CREATE TABLE IF NOT EXISTS lists ("
         "    id         TEXT PRIMARY KEY,"
         "    name       TEXT NOT NULL,"
@@ -122,20 +174,33 @@ bool DatabaseManager::initSchema(const QString &path) {
         "    value TEXT NOT NULL"
         ");");
 
+    QSqlQuery q(db);
     const QStringList statements =
-        schema.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        schemaV1.split(QLatin1Char(';'), Qt::SkipEmptyParts);
     for (const QString &stmt : statements) {
       const QString trimmed = stmt.trimmed();
       if (!trimmed.isEmpty()) {
         if (!q.exec(trimmed)) {
-          qWarning() << "Schema execution failed:" << trimmed << ":"
+          qWarning() << "Schema v1 execution failed:" << trimmed << ":"
                      << q.lastError().text();
+          db.rollback();
+          return false;
         }
       }
     }
 
-    db.close();
+    if (!q.exec(QStringLiteral("PRAGMA user_version = 1;"))) {
+      qWarning() << "Failed to set user_version = 1:" << q.lastError().text();
+      db.rollback();
+      return false;
+    }
+
+    if (!db.commit()) {
+      qWarning() << "Failed to commit schema v1 transaction:"
+                 << db.lastError().text();
+      return false;
+    }
   }
-  QSqlDatabase::removeDatabase(connName);
+
   return true;
 }
